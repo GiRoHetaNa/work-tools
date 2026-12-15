@@ -98,6 +98,7 @@ let CORRECTIONS = {};
 let EDITING = null;
 const LS_KEY = "erp-address-manual-v1";
 const LS_CORR = "erp-address-corrections-v1";
+const padCode = c => String(c ?? "").padStart(4, "0");
 const corrKey = (cust, code) => cust + "|" + code;
 function loadCorrections() {
   try {
@@ -226,7 +227,7 @@ function search() {
     (hits.length > 100 ? "，顯示前 100 筆" : "");
   tbody.innerHTML = hits.slice(0, 100).map(([, d]) =>
     `<tr><td>${esc(d.cust)}${d.manual ? ' <span class="manual">手動</span>' : ""}${d.corrected ? ' <span class="manual">已修正</span>' : ""}</td>` +
-    `<td class="code">${esc(d.code)}</td><td>${highlight(d.desc, keywords)}</td>` +
+    `<td class="code">${esc(padCode(d.code))}</td><td>${highlight(d.desc, keywords)}</td>` +
     `<td>${highlight(d.addr, keywords)}</td><td>${highlight(d.person, keywords)}</td>` +
     `<td>${esc(d.phone)}</td><td>${highlight(d.note, keywords)}` +
     ` <button class="del editBtn" data-cust="${esc(d.cust)}" data-code="${esc(d.code)}">編輯</button>` +
@@ -235,7 +236,7 @@ function search() {
     `</td></tr>`).join("");
   tbody.querySelectorAll(".editBtn").forEach(btn => btn.onclick = () => startEdit(btn.dataset.cust, btn.dataset.code));
   tbody.querySelectorAll(".delBtn").forEach(btn => btn.onclick = async () => {
-    if (!confirm(`刪除手動新增 ${btn.dataset.cust} / ${btn.dataset.code}？`)) return;
+    if (!confirm(`刪除手動新增 ${btn.dataset.cust} / ${padCode(btn.dataset.code)}？`)) return;
     if (!await askPassword("刪除")) return;
     MANUAL = MANUAL.filter(m => !(m.cust === btn.dataset.cust && m.code === btn.dataset.code));
     DATA = DATA.filter(d => !(d.manual && d.cust === btn.dataset.cust && String(d.code) === btn.dataset.code));
@@ -243,7 +244,7 @@ function search() {
     $("addStatus").textContent = "已刪除。";
   });
   tbody.querySelectorAll(".revertBtn").forEach(btn => btn.onclick = async () => {
-    if (!confirm(`還原 ${btn.dataset.cust} / ${btn.dataset.code} 的修正，回到內建資料？`)) return;
+    if (!confirm(`還原 ${btn.dataset.cust} / ${padCode(btn.dataset.code)} 的修正，回到內建資料？`)) return;
     if (!await askPassword("還原修正")) return;
     const k = corrKey(btn.dataset.cust, btn.dataset.code);
     const orig = CORRECTIONS[k] && CORRECTIONS[k]._orig;
@@ -285,7 +286,7 @@ function startEdit(cust, code) {
   $("fPerson").value = d.person || ""; $("fPhone").value = d.phone || "";
   $("fNote").value = d.note || "";
   $("fCust").disabled = true; $("fCode").disabled = true;
-  $("formTitle").textContent = `編輯修正 ${d.cust} / ${d.code}`;
+  $("formTitle").textContent = `編輯修正 ${d.cust} / ${padCode(d.code)}`;
   $("addBtn").textContent = "儲存修正";
   $("cancelEdit").hidden = false;
   $("addStatus").textContent = "改完按「儲存修正」，會要求再輸入一次密碼。";
@@ -324,7 +325,7 @@ async function saveEdit() {
     if (i >= 0) DATA[i] = {...rec, code: DATA[i].code, corrected: true};
     saveCorrections();
   }
-  const done = `${rec.cust} / ${rec.code}`;
+  const done = `${rec.cust} / ${padCode(rec.code)}`;
   endEdit();
   $("cust").value = rec.cust;
   $("q").value = rec.code;
@@ -340,8 +341,8 @@ function addManual() {
   if (!rec.desc && !rec.addr) { $("addStatus").textContent = "說明和地址至少填一個。"; return; }
   const dupManual = MANUAL.findIndex(m => m.cust === rec.cust && m.code === rec.code);
   const dupBuiltin = DATA.some(d => !d.manual && d.cust === rec.cust && String(d.code) === rec.code);
-  if (dupManual >= 0 && !confirm(`${rec.cust} / ${rec.code} 已有手動新增，覆蓋它？`)) return;
-  if (dupBuiltin && !confirm(`${rec.cust} / ${rec.code} 內建資料已有，仍要新增一筆手動的？`)) return;
+  if (dupManual >= 0 && !confirm(`${rec.cust} / ${padCode(rec.code)} 已有手動新增，覆蓋它？`)) return;
+  if (dupBuiltin && !confirm(`${rec.cust} / ${padCode(rec.code)} 內建資料已有，仍要新增一筆手動的？`)) return;
   if (dupManual >= 0) {
     MANUAL[dupManual] = rec;
     DATA = DATA.filter(d => !(d.manual && d.cust === rec.cust && d.code === rec.code));
@@ -353,7 +354,7 @@ function addManual() {
   $("q").value = rec.code;
   search();
   $("addStatus").textContent = ok
-    ? `已新增 ${rec.cust} / ${rec.code}，存本機，手動共 ${MANUAL.length} 筆。`
+    ? `已新增 ${rec.cust} / ${padCode(rec.code)}，存本機，手動共 ${MANUAL.length} 筆。`
     : "已加入查詢，但瀏覽器本機儲存失敗（可能隱私模式），請先匯出備份。";
   ["fCode","fDesc","fAddr","fPerson","fPhone","fNote"].forEach(id => $(id).value = "");
   $("fCode").focus();
@@ -364,7 +365,7 @@ function exportCsv(rows, filename) {
   if (!rows.length) { $("addStatus").textContent = "沒有可匯出的資料。"; return; }
   const cell = s => '"' + String(s ?? "").replace(/"/g, '""') + '"';
   const lines = [["客戶代碼","地址碼","說明","地址","收貨人","電話","備註","來源"].join(",")]
-    .concat(rows.map(d => [d.cust, d.code, d.desc, d.addr, d.person, d.phone, d.note,
+    .concat(rows.map(d => [d.cust, padCode(d.code), d.desc, d.addr, d.person, d.phone, d.note,
                             d.corrected ? "已修正" : d.manual ? "手動新增" : "內建"].map(cell).join(",")));
   const blob = new Blob(["\ufeff" + lines.join("\r\n")], {type: "text/csv;charset=utf-8"});
   const a = document.createElement("a");
