@@ -58,6 +58,7 @@
       <option value="31017">31017</option>
     </select>
     <input id="q" type="search" placeholder="輸入關鍵字：路名、說明、收貨人、地址碼（多個以空白分隔）">
+    <button class="btn" id="clearQ" type="button" aria-label="清除關鍵字">清除</button>
   </div>
   <div id="status2"></div>
   <table id="tbl" hidden>
@@ -271,6 +272,7 @@ function search() {
   $("tbl").hidden = !hits.length;
 }
 $("q").addEventListener("input", search);
+$("clearQ").addEventListener("click", () => { $("q").value = ""; search(); $("q").focus(); });
 $("cust").addEventListener("change", search);
 
 async function askPassword(action) {
