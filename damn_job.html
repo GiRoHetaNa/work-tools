@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>出廠測試報告產生器</title>
+<title>damn_job 文件產生器</title>
 <style>
   * { box-sizing: border-box; }
   body { margin:0; font-family:"Microsoft JhengHei","Noto Sans TC",sans-serif; background:#e8e8e8; color:#111; }
@@ -27,16 +27,38 @@
   td.label { width:19mm; min-width:19mm; white-space:nowrap; font-size:10.5pt; padding:0 1.5mm; letter-spacing:0; }
   tbody.block { break-inside:avoid; }
   .signature { text-align:right; font-size:12pt; margin-top:16mm; padding-right:4mm; font-family:"Microsoft JhengHei Light","Microsoft JhengHei",sans-serif; }
+
+  .doctype { max-width:1180px; margin:16px auto 0; background:#fff; border:1px solid #bbb; border-radius:8px; padding:12px 18px; display:flex; gap:18px; align-items:center; font-size:16px; }
+  .doctype b { margin-right:4px; }
+  .doctype label { display:flex; gap:6px; align-items:center; cursor:pointer; }
+  .doctype input { width:18px; height:18px; }
+  .hidden { display:none !important; }
+  .opage { width:210mm; min-height:280mm; margin:0 auto 24px; background:#fff; padding:16mm 18mm; box-shadow:0 2px 10px rgba(0,0,0,.25); }
+  .ohead { display:flex; align-items:center; gap:6mm; }
+  .ohead img { width:52mm; }
+  .ohead .co { font-size:19pt; font-weight:700; line-height:1.3; }
+  .ohead .co small { display:block; font-size:12.5pt; letter-spacing:.5px; }
+  .oaddr { font-size:11pt; color:#444; margin-top:2mm; }
+  .otitle { text-align:center; font-size:24pt; font-weight:700; margin:16mm 0 12mm; letter-spacing:2px; }
+  .obody { font-size:15pt; font-weight:700; line-height:1.75; }
+  .oright { text-align:right; font-size:15pt; font-weight:700; line-height:1.75; margin-top:10mm; }
+  .ostamp { text-align:right; font-size:15pt; font-weight:700; margin-top:26mm; }
+  .odate { text-align:right; font-size:13pt; margin-top:18mm; }
   @page { size:A4 landscape; margin:8mm 6mm; }
   @media print {
     body { background:#fff; }
-    .toolbar { display:none; }
+    .toolbar, .doctype { display:none; }
+    .opage { width:auto; min-height:0; margin:0; padding:0; box-shadow:none; }
     .page { width:auto; min-height:0; margin:0; padding:0; box-shadow:none; }
   }
 </style>
 </head>
 <body>
-<div class="toolbar">
+<div class="doctype"><b>要做什麼：</b>
+  <label><input type="radio" name="docType" value="test" checked>出廠測試報告</label>
+  <label><input type="radio" name="docType" value="origin">產地證明</label>
+</div>
+<div class="toolbar" id="testToolbar">
   <h1>出廠測試報告產生器</h1>
   <label class="field">電池型號<input id="model" type="text" value="UXH30-12I"></label>
   <label class="field">顆數<input id="qty" type="number" min="1" max="9999" value="96"></label>
@@ -60,6 +82,31 @@
   </div>
   <table id="reportTable"><colgroup><col style="width:19mm"></colgroup></table>
   <div class="signature" id="signature"></div>
+</div>
+
+
+<div class="toolbar hidden" id="originToolbar">
+  <h1>產地證明產生器</h1>
+  <label class="field">型號<input id="oModel" type="text" value="UXH100-12FR"></label>
+  <label class="field">業主<input id="oOwner" type="text" value="台灣電力股份有限公司"></label>
+  <label class="field">案號<input id="oCaseNo" type="text" value="1131500011"></label>
+  <label class="field">案名<input id="oCaseName" type="text" value="配電調度中心不斷電系統(UPS)設備汰換" style="width:340px"></label>
+  <label class="field">客戶<input id="oCustomer" type="text" value="亞力電機"></label>
+  <label class="field">產地<input id="oOrigin" type="text" value="台灣" style="width:90px"></label>
+  <label class="field">日期<input id="oDate" type="date"></label>
+  <button id="oPrint" type="button" class="primary">列印 / 存 PDF</button>
+  <button id="oDownload" type="button">下載 Word</button>
+  <p class="hint">照授權證明書範本格式。公司章不放在網頁上，列印後蓋章。</p>
+</div>
+
+<div class="opage hidden" id="originPage">
+  <div class="ohead"><img alt="YUASA" id="oLogo"><div class="co">臺灣湯淺電池股份有限公司<small>TAIWAN YUASA BATTERY CO., LTD.</small></div></div>
+  <div class="oaddr">總公司:新北市新莊區福營路227巷11號 TEL:(02)2901-8261 FAX:(02)2903-9626</div>
+  <div class="otitle">產地證明書</div>
+  <div class="obody" id="oBody"></div>
+  <div class="oright" id="oRight"></div>
+  <div class="ostamp">~特此證明~</div>
+  <div class="odate" id="oDateText"></div>
 </div>
 
 <script>
@@ -290,6 +337,90 @@ document.getElementById('regen').addEventListener('click', () => { values = []; 
 document.getElementById('print').addEventListener('click', () => window.print());
 document.getElementById('downloadXlsx').addEventListener('click', downloadXlsx);
 render();
+
+// ---- 產地證明 ----
+function originState(){
+  const g=id=>document.getElementById(id).value.trim();
+  return {model:g('oModel'),owner:g('oOwner'),caseNo:g('oCaseNo'),caseName:g('oCaseName'),
+          customer:g('oCustomer'),origin:g('oOrigin')||'台灣',date:document.getElementById('oDate').value};
+}
+function renderOrigin(){
+  const st=originState();
+  document.getElementById('oBody').innerText=
+    '茲證明 本公司供應之閥調式鉛酸蓄電池 '+st.model+'，產地為'+st.origin+'。本證明僅提供'+st.customer+'用於下列案件。\n'+
+    '案  名：'+st.caseName+'\n案  號：'+st.caseNo+'\n業  主：'+st.owner;
+  document.getElementById('oRight').innerText='型  號：'+st.model+'\n產地：'+st.origin;
+  document.getElementById('oDateText').textContent=st.date;
+}
+function docxPara(text,sz,bold,align,spaceBefore){
+  return '<w:p><w:pPr>'+(align?'<w:jc w:val="'+align+'"/>':'')+
+    '<w:spacing w:before="'+(spaceBefore||0)+'" w:line="420" w:lineRule="auto"/></w:pPr>'+
+    '<w:r><w:rPr><w:rFonts w:ascii="Microsoft JhengHei" w:eastAsia="Microsoft JhengHei" w:hAnsi="Microsoft JhengHei"/>'+
+    (bold?'<w:b/>':'')+'<w:sz w:val="'+sz+'"/><w:szCs w:val="'+sz+'"/></w:rPr>'+
+    '<w:t xml:space="preserve">'+xmlEsc(text)+'</w:t></w:r></w:p>';
+}
+function buildDocxBytes(st){
+  const cx=1872000, cy=Math.round(cx*141/496);
+  const drawing='<w:p><w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">'+
+    '<wp:extent cx="'+cx+'" cy="'+cy+'"/><wp:docPr id="1" name="logo"/>'+
+    '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">'+
+    '<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="0" name="logo.jpeg"/><pic:cNvPicPr/></pic:nvPicPr>'+
+    '<pic:blipFill><a:blip r:embed="rId1" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'+
+    '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="'+cx+'" cy="'+cy+'"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>'+
+    '</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
+  const body=drawing+
+    docxPara('臺灣湯淺電池股份有限公司',38,true)+
+    docxPara('TAIWAN YUASA BATTERY CO., LTD.',25,true)+
+    docxPara('總公司:新北市新莊區福營路227巷11號 TEL:(02)2901-8261 FAX:(02)2903-9626',22,false)+
+    docxPara('產地證明書',48,true,'center',700)+
+    docxPara('茲證明 本公司供應之閥調式鉛酸蓄電池 '+st.model+'，產地為'+st.origin+'。本證明僅提供'+st.customer+'用於下列案件。',30,true,'',500)+
+    docxPara('案  名：'+st.caseName,30,true)+
+    docxPara('案  號：'+st.caseNo,30,true)+
+    docxPara('業  主：'+st.owner,30,true)+
+    docxPara('型  號：'+st.model,30,true,'right',500)+
+    docxPara('產地：'+st.origin,30,true,'right')+
+    docxPara('~特此證明~',30,true,'right',1400)+
+    docxPara(st.date,26,false,'right',900);
+  const documentXml='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'+
+    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+body+
+    '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="900" w:right="1000" w:bottom="900" w:left="1000"/></w:sectPr></w:body></w:document>';
+  return zipStore([
+    {name:'[Content_Types].xml',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'},
+    {name:'_rels/.rels',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'},
+    {name:'word/document.xml',data:documentXml},
+    {name:'word/_rels/document.xml.rels',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.jpeg"/></Relationships>'},
+    {name:'word/media/image1.jpeg',data:getLogoBytes()}
+  ]);
+}
+function downloadDocx(){
+  const st=originState();
+  const blob=new Blob([buildDocxBytes(st)],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download=('產地證明-'+st.model+'-'+st.customer+'-'+st.caseNo+'.docx').replace(/[\\/:*?"<>|]/g,'_');
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+function switchDoc(){
+  const type=document.querySelector('input[name="docType"]:checked').value;
+  const origin=type==='origin';
+  document.getElementById('testToolbar').classList.toggle('hidden',origin);
+  document.getElementById('page').classList.toggle('hidden',origin);
+  document.getElementById('originToolbar').classList.toggle('hidden',!origin);
+  document.getElementById('originPage').classList.toggle('hidden',!origin);
+  let st=document.getElementById('pageStyle');
+  if(!st){st=document.createElement('style');st.id='pageStyle';document.head.appendChild(st);}
+  st.textContent=origin?'@page{size:A4 portrait;margin:12mm}':'@page{size:A4 landscape;margin:8mm 6mm}';
+  if(origin)renderOrigin();
+}
+document.getElementById('oLogo').src=document.querySelector('.report-head img').src;
+document.getElementById('oDate').value=new Date().toISOString().slice(0,10);
+['oModel','oOwner','oCaseNo','oCaseName','oCustomer','oOrigin','oDate'].forEach(id=>
+  document.getElementById(id).addEventListener('input',renderOrigin));
+document.querySelectorAll('input[name="docType"]').forEach(el=>el.addEventListener('change',switchDoc));
+document.getElementById('oPrint').addEventListener('click',()=>window.print());
+document.getElementById('oDownload').addEventListener('click',downloadDocx);
+renderOrigin();
 </script>
 </body>
 </html>

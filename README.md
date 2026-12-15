@@ -8,7 +8,7 @@
 - `stock_check.py` — 查最新庫存
 - `code_lookup.py` — 查料號（同型號列出所有版本）
 - `ship_notice.py` — 出貨通知草稿產生（範本填空，不寄信，寄出前須審核）
-- `damn_job.html` — 出廠測試報告產生器（單一 HTML，離線可用）
+- `damn_job.html` — 文件產生器（單一 HTML，離線可用）：出廠測試報告／產地證明切換
 
 ## ship_notice.py 用法
 
@@ -26,3 +26,7 @@ python3 ship_notice.py --model FTN50-12IFR --qty 1 \
 即時預覽報告版面；客戶名稱選填（勾選才顯示在型號旁邊），
 內阻列可開關、內阻範圍可填（預設 3.6–3.9 mΩ），FV 照原範本邏輯產生。
 可列印／存 PDF，也可下載 Excel（.xlsx，版面照原範本，數值用目前預覽的）。
+
+產地證明：頁面上方切換「產地證明」，填型號、業主、案號、案名、客戶、產地、日期，
+即時預覽，可列印／存 PDF 或下載 Word（.docx）。公司章不放在網頁上，列印後蓋章。
+網頁版：https://girohetana.github.io/work-tools/damn_job.html
