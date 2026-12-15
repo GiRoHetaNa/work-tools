@@ -22,7 +22,8 @@
   th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid #e5e5ea;
            vertical-align: top; word-break: break-all; }
   th { background: #fbfbfd; color: #6e6e73; font-weight: 600; white-space: nowrap; }
-  td.code { font-weight: 700; white-space: nowrap; }
+  td.code { font-weight: 700; white-space: nowrap; cursor: pointer; }
+  td.code:hover { text-decoration: underline; }
   mark { background: #ffe58a; padding: 0; }
   .hint { color: #6e6e73; font-size: 13px; margin-top: 10px; }
   .panel { border: 1px solid #e5e5ea; border-radius: 12px; padding: 14px 16px;
@@ -227,7 +228,7 @@ function search() {
     (hits.length > 100 ? "，顯示前 100 筆" : "");
   tbody.innerHTML = hits.slice(0, 100).map(([, d]) =>
     `<tr><td>${esc(d.cust)}${d.manual ? ' <span class="manual">手動</span>' : ""}${d.corrected ? ' <span class="manual">已修正</span>' : ""}</td>` +
-    `<td class="code">${esc(padCode(d.code))}</td><td>${highlight(d.desc, keywords)}</td>` +
+    `<td class="code" title="點擊複製地址碼" data-copy="${esc(padCode(d.code))}">${esc(padCode(d.code))}</td><td>${highlight(d.desc, keywords)}</td>` +
     `<td>${highlight(d.addr, keywords)}</td><td>${highlight(d.person, keywords)}</td>` +
     `<td>${esc(d.phone)}</td><td>${highlight(d.note, keywords)}` +
     ` <button class="del editBtn" data-cust="${esc(d.cust)}" data-code="${esc(d.code)}">編輯</button>` +
@@ -235,6 +236,18 @@ function search() {
     (d.manual ? ` <button class="del delBtn" data-cust="${esc(d.cust)}" data-code="${esc(d.code)}">刪除</button>` : "") +
     `</td></tr>`).join("");
   tbody.querySelectorAll(".editBtn").forEach(btn => btn.onclick = () => startEdit(btn.dataset.cust, btn.dataset.code));
+  tbody.querySelectorAll("td.code").forEach(td => td.onclick = async () => {
+    const code = td.dataset.copy;
+    try { await navigator.clipboard.writeText(code); }
+    catch {
+      const ta = document.createElement("textarea");
+      ta.value = code; document.body.appendChild(ta); ta.select();
+      document.execCommand("copy"); ta.remove();
+    }
+    const old = td.textContent;
+    td.textContent = "已複製";
+    setTimeout(() => td.textContent = old, 800);
+  });
   tbody.querySelectorAll(".delBtn").forEach(btn => btn.onclick = async () => {
     if (!confirm(`刪除手動新增 ${btn.dataset.cust} / ${padCode(btn.dataset.code)}？`)) return;
     if (!await askPassword("刪除")) return;
