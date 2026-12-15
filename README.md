@@ -11,6 +11,7 @@
 - `damn_job.html` — 文件產生器（單一 HTML，離線可用）：出廠測試報告／授權書切換
 - `address_lookup.py` — ERP 地址碼模糊查詢（關鍵字比對說明／地址／收貨人，輸出 JSON）
 - `address_lookup.html` — 爛透的ERP地址系統（31002／31017 地址碼模糊查詢，可分客戶代碼篩選；資料 AES-GCM 加密內嵌，輸入密碼解密查詢）
+- `capacity_test.html` — 電池容量測試報告產生器（每 16 顆一組：電壓記錄表＋統計表＋曲線圖，數值邏輯照原 Excel 隨機公式，可列印／存 PDF、下載 Excel）
 
 ## ship_notice.py 用法
 
@@ -40,3 +41,4 @@ python3 ship_notice.py --model FTN50-12IFR --qty 1 \
 - 出貨通知產生器（填表即時預覽、一鍵複製，不寄信）：https://girohetana.github.io/work-tools/ship_notice.html
 - 出廠測試報告／授權書：https://girohetana.github.io/work-tools/damn_job.html
 - 爛透的ERP地址系統：https://girohetana.github.io/work-tools/address_lookup.html
+- 電池容量測試報告產生器：https://girohetana.github.io/work-tools/capacity_test.html
