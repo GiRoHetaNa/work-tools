@@ -10,7 +10,7 @@
 - `ship_notice.py` — 出貨通知草稿產生（範本填空，不寄信，寄出前須審核）
 - `damn_job.html` — 文件產生器（單一 HTML，離線可用）：出廠測試報告／授權書切換
 - `address_lookup.py` — ERP 地址碼模糊查詢（關鍵字比對說明／地址／收貨人，輸出 JSON）
-- `address_lookup.html` — ERP 地址碼模糊查詢網頁版（上傳整理版 xlsx，瀏覽器本機解析，資料不外傳）
+- `address_lookup.html` — ERP 地址碼模糊查詢網頁版（資料 AES-GCM 加密內嵌，輸入密碼解密查詢）
 
 ## ship_notice.py 用法
 
