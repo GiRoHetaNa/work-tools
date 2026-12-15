@@ -1857,7 +1857,15 @@ async function unlock(){
   const km=await crypto.subtle.importKey("raw",new TextEncoder().encode(pw),"PBKDF2",false,["deriveKey"]);
   const key=await crypto.subtle.deriveKey({name:"PBKDF2",salt:b64(SALT),iterations:ITERS,hash:"SHA-256"},km,{name:"AES-GCM",length:256},false,["decrypt"]);
   const pt=await crypto.subtle.decrypt({name:"AES-GCM",iv:b64(IV)},key,b64(DATA));
-  const html=new TextDecoder().decode(pt);
+  let html=new TextDecoder().decode(pt);
+  // 列印修正（2026-12-15）：頁高固定 A4、頁尾 TOPLITE 改絕對定位錨定整頁，
+  // 不用 position:fixed（iOS 列印錨到內容高度，logo 跑到條款旁、圓章被裁）
+  const printPatch='<style>@media print{'
+   +'.page{width:210mm;min-height:296mm;margin:0;padding:var(--page-pad-top) var(--page-pad-side) var(--page-pad-bottom);box-shadow:none;transform:none!important;overflow:hidden;zoom:.87}'
+   +'.foot-logo{position:absolute;right:var(--foot-right);bottom:var(--foot-bottom)}'
+   +'}</style>'
+   +"<script>\n(function(){\n function loadPdfLibs(){\n  var urls=[\"pdf-libs.js\",\n            \"pdf-libs.js\"];\n  return Promise.all(urls.map(function(u){return new Promise(function(res,rej){\n    if((u.indexOf(\"html2canvas\")>=0&&window.html2canvas)||(u.indexOf(\"jspdf\")>=0&&window.jspdf))return res();\n    var s=document.createElement(\"script\");s.src=u;s.onload=res;s.onerror=rej;document.head.appendChild(s);\n  });}));\n }\n var btn=document.querySelector(\".btn-main\");\n if(!btn)return;\n btn.removeAttribute(\"onclick\");btn.textContent=\"\u4e0b\u8f09 PDF\";\n btn.addEventListener(\"click\",async function(){\n  btn.disabled=true;btn.textContent=\"\u7522\u751f PDF \u4e2d\u2026\";\n  try{\n    await loadPdfLibs();\n    var clone=document.getElementById(\"page\").cloneNode(true);\n    clone.style.transform=\"none\";clone.style.margin=\"0\";clone.style.boxShadow=\"none\";\n    clone.style.position=\"absolute\";clone.style.left=\"-10000px\";clone.style.top=\"0\";\n    document.body.appendChild(clone);\n    var c;\n    try{c=await html2canvas(clone,{scale:1.6,backgroundColor:\"#ffffff\",useCORS:true,logging:false});}\n    finally{clone.remove();}\n    var pdf=new window.jspdf.jsPDF({orientation:\"portrait\",unit:\"mm\",format:\"a4\"});\n    pdf.addImage(c.toDataURL(\"image/jpeg\",0.92),\"JPEG\",0,0,210,297);\n    pdf.save(\"\u5831\u50f9\u55ae-\"+new Date().toISOString().slice(0,10)+\".pdf\");\n  }catch(e){window.print();}\n  btn.disabled=false;btn.textContent=\"\u4e0b\u8f09 PDF\";\n });\n})();\n<\/script>";
+  html=html.includes("</body>")?html.replace("</body>",printPatch+"</body>"):html+printPatch;
   document.open();document.write(html);document.close();
  }catch(e){
   err.textContent="密碼錯誤，請再試一次";

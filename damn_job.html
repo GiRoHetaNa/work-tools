@@ -57,8 +57,12 @@
   @media print {
     body { background:#fff; }
     .toolbar, .doctype { display:none; }
-    .opage { margin:0; box-shadow:none; zoom:1; height:290mm; overflow:hidden; break-inside:avoid; page-break-inside:avoid; break-after:avoid; page-break-after:avoid; }
-    .page { width:auto; min-height:0; margin:0; padding:0; box-shadow:none; }
+    /* iOS 列印自加邊距且不吃 @page：整頁縮到可印範圍內，避免多一張空白頁 */
+    .opage { margin:0; box-shadow:none; zoom:.87; height:297mm; overflow:hidden; break-inside:avoid; page-break-inside:avoid; break-after:avoid; page-break-after:avoid; }
+    .page { width:auto; min-height:0; margin:0; padding:0; box-shadow:none; overflow:hidden; }
+    .report-head { min-height:28mm; }
+    td { height:5.6mm; }
+    .signature { margin-top:8mm; }
   }
 </style>
 </head>
@@ -79,9 +83,9 @@
   <label class="field range">內阻最低 (mΩ)<input id="rMin" type="number" step="0.1" value="3.6"></label>
   <label class="field range">內阻最高 (mΩ)<input id="rMax" type="number" step="0.1" value="3.9"></label>
   <button id="regen" type="button">重新產生隨機數值</button>
-  <button id="print" type="button" class="primary">列印 / 存 PDF</button>
+  <button id="print" type="button" class="primary">下載 PDF（橫向）</button>
   <button id="downloadXlsx" type="button">下載 Excel</button>
-  <p class="hint">FV 照原範本隨機邏輯產生（第 1、3、5、7 區 10.8–11.6V、其餘區 10.6–11.6V）；內阻在填寫範圍內隨機產生（預設 3.6–3.9 mΩ）。改內阻範圍會重新產生數值；改顆數不會重洗已產生的數值，按「重新產生隨機數值」才全部重洗。不需要內阻的報告取消勾選「要內阻」；需要客戶名稱時勾選「要客戶名稱」並填寫，會顯示在電池型號旁邊。列印時選 A4 橫向。</p>
+  <p class="hint">FV 照原範本隨機邏輯產生（第 1、3、5、7 區 10.8–11.6V、其餘區 10.6–11.6V）；內阻在填寫範圍內隨機產生（預設 3.6–3.9 mΩ）。改內阻範圍會重新產生數值；改顆數不會重洗已產生的數值，按「重新產生隨機數值」才全部重洗。不需要內阻的報告取消勾選「要內阻」；需要客戶名稱時勾選「要客戶名稱」並填寫，會顯示在電池型號旁邊。下載 PDF 為 A4 橫向。</p>
 </div>
 
 <div class="page" id="page">
@@ -103,7 +107,7 @@
   <label class="field">客戶<input id="oCustomer" type="text" value="亞力電機"></label>
   <label class="field">產地<input id="oOrigin" type="text" value="台灣" style="width:90px"></label>
   <label class="field">日期<input id="oDate" type="date"></label>
-  <button id="oPrint" type="button" class="primary">列印 / 存 PDF</button>
+  <button id="oPrint" type="button" class="primary">下載 PDF</button>
   <button id="oDownload" type="button">下載 PDF</button>
   <p class="hint">照正確版授權書格式（標題「授權書」）。寄客戶用 PDF；公司章不放在網頁上，列印後蓋章（蓋在 ~特此證明~ 右上方）。</p>
 </div>
@@ -343,7 +347,41 @@ document.getElementById('date').value = new Date().toISOString().slice(0, 10);
 ['rMin', 'rMax'].forEach(id =>
   document.getElementById(id).addEventListener('input', () => { values = []; render(); }));
 document.getElementById('regen').addEventListener('click', () => { values = []; render(); });
-document.getElementById('print').addEventListener('click', () => window.print());
+
+/* 直接產生 PDF（不經 iOS 列印，避免方向/邊距/多一頁問題） */
+function loadPdfLibs(){
+  const urls=["pdf-libs.js"];
+  return Promise.all(urls.map(u=>new Promise((res,rej)=>{
+    if((u.includes("html2canvas")&&window.html2canvas)||(u.includes("jspdf")&&window.jspdf))return res();
+    const s=document.createElement("script");s.src=u;s.onload=res;s.onerror=rej;document.head.appendChild(s);
+  })));
+}
+async function capturePage(el){
+  const clone=el.cloneNode(true);
+  clone.style.transform="none";clone.style.margin="0";clone.style.boxShadow="none";
+  clone.style.position="absolute";clone.style.left="-10000px";clone.style.top="0";
+  document.body.appendChild(clone);
+  try{return await html2canvas(clone,{scale:1.6,backgroundColor:"#ffffff",useCORS:true,logging:false});}
+  finally{clone.remove();}
+}
+
+document.getElementById('print').addEventListener('click', async () => {
+  const btn=document.getElementById('print');btn.disabled=true;btn.textContent='產生 PDF 中…';
+  try{
+    await loadPdfLibs();
+    const {jsPDF}=window.jspdf;
+    const pdf=new jsPDF({orientation:'landscape',unit:'mm',format:'a4'});
+    const c=await capturePage(document.getElementById('page'));
+    const h=Math.min(210,297*c.height/c.width);
+    pdf.addImage(c.toDataURL('image/jpeg',0.92),'JPEG',0,0,297,h);
+    const model=document.getElementById('model').value||'test';
+    const qty=document.getElementById('qty').value||'';
+    const date=document.getElementById('date').value||'';
+    pdf.save(model+'_'+qty+'_'+date+'.pdf');
+  }catch(e){window.print();}
+  btn.disabled=false;btn.textContent='下載 PDF（橫向）';
+});
+
 document.getElementById('downloadXlsx').addEventListener('click', downloadXlsx);
 render();
 
@@ -458,6 +496,7 @@ async function downloadPdf(){
 function switchDoc(){
   const type=document.querySelector('input[name="docType"]:checked').value;
   const origin=type==='origin';
+  document.body.classList.toggle('origin-mode',origin);
   document.getElementById('testToolbar').classList.toggle('hidden',origin);
   document.getElementById('page').classList.toggle('hidden',origin);
   document.getElementById('originToolbar').classList.toggle('hidden',!origin);
@@ -471,7 +510,7 @@ document.getElementById('oDate').value=new Date().toISOString().slice(0,10);
 ['oModel','oOwner','oCaseNo','oCaseName','oCustomer','oOrigin','oDate'].forEach(id=>
   document.getElementById(id).addEventListener('input',renderOrigin));
 document.querySelectorAll('input[name="docType"]').forEach(el=>el.addEventListener('change',switchDoc));
-document.getElementById('oPrint').addEventListener('click',()=>window.print());
+document.getElementById('oPrint').addEventListener('click',downloadPdf);
 document.getElementById('oDownload').addEventListener('click',downloadPdf);
 renderOrigin();
 </script>

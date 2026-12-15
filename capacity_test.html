@@ -75,14 +75,14 @@ table.data tr.final td{background:#fff3e0;font-weight:700}
   #pages{padding:0}
   .page-scale{width:auto!important;height:auto!important;margin:0!important;break-after:page;page-break-after:always}
   .page-scale:last-child{break-after:auto;page-break-after:auto}
-  .page{transform:none!important;width:auto;height:284mm;min-height:0;margin:0;box-shadow:none;padding:8mm 9mm;overflow:hidden;break-inside:avoid;page-break-inside:avoid;line-height:1.25}
+  .page{transform:none!important;width:auto;height:260mm;min-height:0;margin:0;box-shadow:none;padding:7mm 8mm;overflow:hidden;break-inside:avoid;page-break-inside:avoid;line-height:1.25}
   .doc-title{margin:12px 0 9px;font-size:24px}
   .meta{margin-bottom:8px}
   .meta td{padding:3px 8px}
   table.data th,table.data td{padding:2.4px 1px}
   table.data.dense{font-size:8.5px;line-height:1.15}
   table.data.dense th,table.data.dense td{padding:.6px 1px}
-  .page-foot{bottom:5mm;left:9mm;right:9mm}
+  .page-foot{bottom:4mm;left:8mm;right:8mm}
   @page{size:A4 portrait;margin:0}
 }
 html{-webkit-text-size-adjust:100%}
@@ -124,7 +124,7 @@ html{-webkit-text-size-adjust:100%}
     <div class="btns">
       <button class="btn-sub" id="regen">重新產生隨機數值</button>
       <button class="btn-sub" id="xlsx">下載 Excel</button>
-      <button class="btn-main" id="print">列印／存 PDF</button>
+      <button class="btn-main" id="print">下載 PDF</button>
     </div>
   </div>
   <div class="hint" id="hint"></div>
@@ -511,7 +511,41 @@ function render(){
   .forEach(id=>$(id).addEventListener("input",render));
 ["change","input"].forEach(ev=>$("duration").addEventListener(ev,()=>{applyPreset();render();}));
 $("regen").addEventListener("click",()=>{const q=batteries.length;applyPreset();batteries=Array.from({length:q},makeBattery);render();});
-$("print").addEventListener("click",()=>window.print());
+
+/* 直接產生 PDF（不經 iOS 列印，避免方向/邊距/多一頁問題） */
+function loadPdfLibs(){
+  const urls=["pdf-libs.js"];
+  return Promise.all(urls.map(u=>new Promise((res,rej)=>{
+    if((u.includes("html2canvas")&&window.html2canvas)||(u.includes("jspdf")&&window.jspdf))return res();
+    const s=document.createElement("script");s.src=u;s.onload=res;s.onerror=rej;document.head.appendChild(s);
+  })));
+}
+async function capturePage(el){
+  const clone=el.cloneNode(true);
+  clone.style.transform="none";clone.style.margin="0";clone.style.boxShadow="none";
+  clone.style.position="absolute";clone.style.left="-10000px";clone.style.top="0";
+  document.body.appendChild(clone);
+  try{return await html2canvas(clone,{scale:1.6,backgroundColor:"#ffffff",useCORS:true,logging:false});}
+  finally{clone.remove();}
+}
+
+$("print").addEventListener("click",async()=>{
+  const btn=$("print");btn.disabled=true;btn.textContent="產生 PDF 中…";
+  try{
+    await loadPdfLibs();
+    const {jsPDF}=window.jspdf;
+    const pdf=new jsPDF({orientation:"portrait",unit:"mm",format:"a4"});
+    const pages=document.querySelectorAll("#pages .page");
+    for(let i=0;i<pages.length;i++){
+      const c=await capturePage(pages[i]);
+      if(i)pdf.addPage("a4","portrait");
+      pdf.addImage(c.toDataURL("image/jpeg",0.92),"JPEG",0,0,210,297);
+    }
+    pdf.save(($("model").value||"capacity")+"_"+$("qty").value+"_"+$("date").value+".pdf");
+  }catch(e){window.print();}
+  btn.disabled=false;btn.textContent="下載 PDF";
+});
+
 
 /* ---- 下載 Excel（手寫 OOXML，多工作表，數值 3 位小數） ---- */
 function crc32(buf){
