@@ -38,12 +38,12 @@
   .hidden { display:none !important; }
   /* 授權書：絕對定位，座標照正確版 PDF（A4 210x297mm，內容左右 31/181mm） */
   .opage { width:210mm; height:297mm; position:relative; margin:0 auto 24px; background:#fff; box-shadow:0 2px 10px rgba(0,0,0,.25); font-family:"Microsoft JhengHei","Noto Sans TC",sans-serif; }
-  /* 表頭照報價單定版參數：headOffset 0、logoW 60mm、headGap 1mm、companyCn 18px、companyEn 13.5px、addrSize 12.5px、addrMt -10px，置中 */
+  /* 表頭照報價單定版參數：headOffset 0、logoW 60mm、headGap 1mm、companyCn 18px、companyEn 13.5px、addrSize 12.5px、addrMt +2px，置中 */
   .ohead { position:absolute; left:0; right:0; top:13mm; display:flex; align-items:center; justify-content:center; gap:1mm; }
   .ohead img { width:60mm; height:auto; object-fit:contain; display:block; }
   .ohead .co { font-family:"Noto Serif TC",serif; font-size:18px; font-weight:700; letter-spacing:.03em; line-height:1.15; color:#333; white-space:nowrap; }
   .ohead .co small { display:block; font-family:"Noto Sans TC",sans-serif; font-size:13.5px; font-weight:400; letter-spacing:.04em; color:#555; margin-top:3px; }
-  .oaddr { position:absolute; left:0; right:0; padding:0 8mm; overflow:hidden; top:calc(13mm + 60mm * 0.231 - 10px); text-align:center; font-size:12.5px; color:#444; white-space:nowrap; }
+  .oaddr { position:absolute; left:0; right:0; padding:0 8mm; overflow:hidden; top:calc(13mm + 60mm * 0.231 + 2px); text-align:center; font-size:12.5px; color:#444; white-space:nowrap; }
   .oaddr u { text-underline-offset:2px; }
   .otitle { position:absolute; left:4mm; right:0; top:51mm; text-align:center; font-size:24pt; font-weight:700; white-space:nowrap; }
   .obody { position:absolute; left:31mm; top:80.3mm; width:150mm; font-size:16pt; font-weight:700; line-height:8.47mm; white-space:pre-wrap; }
@@ -57,7 +57,7 @@
   @media print {
     body { background:#fff; }
     .toolbar, .doctype { display:none; }
-    .opage { margin:0; box-shadow:none; zoom:1; }
+    .opage { margin:0; box-shadow:none; zoom:1; height:290mm; overflow:hidden; break-inside:avoid; page-break-inside:avoid; break-after:avoid; page-break-after:avoid; }
     .page { width:auto; min-height:0; margin:0; padding:0; box-shadow:none; }
   }
 </style>
@@ -384,7 +384,7 @@ async function buildPdfBytes(st){
   await new Promise((res,rej)=>{toplite.onload=res;toplite.onerror=rej;toplite.src=document.getElementById('oToplite').src;});
   const ologo=new Image();
   await new Promise((res,rej)=>{ologo.onload=res;ologo.onerror=rej;ologo.src=document.getElementById('oLogo').src;});
-  // 表頭照報價單定版參數置中：logo 60mm、間距 1mm、中文 18px、英文 13.5px、地址 12.5px 上移 10px
+  // 表頭照報價單定版參數置中：logo 60mm、間距 1mm、中文 18px、英文 13.5px、地址 12.5px 下移 2px
   const px=25.4/96*sc, logoW=60*sc, logoH=logoW*ologo.naturalHeight/ologo.naturalWidth, headTop=13*sc;
   ctx.textBaseline='top';
   ctx.font='700 '+Math.round(18*px)+'px "Noto Serif TC",serif';
@@ -400,7 +400,7 @@ async function buildPdfBytes(st){
   ctx.fillText('TAIWAN YUASA BATTERY CO., LTD.',coX,coY+18*px*1.15+3*px);
   ctx.fillStyle='#444'; ctx.font=Math.round(12.5*px)+'px "Noto Sans TC",sans-serif';
   const addrA='總公司:新北市新莊區福營路227巷11號 TEL:', addrTel='(02)2901-8261', addrB=' FAX:(02)2903-9626';
-  const addrW=ctx.measureText(addrA+addrTel+addrB).width, addrX=(W-addrW)/2, addrY=headTop+logoH-10*px;
+  const addrW=ctx.measureText(addrA+addrTel+addrB).width, addrX=(W-addrW)/2, addrY=headTop+logoH+2*px;
   ctx.fillText(addrA+addrTel+addrB,addrX,addrY);
   const telX=addrX+ctx.measureText(addrA).width, telW=ctx.measureText(addrTel).width;
   ctx.strokeStyle='#444'; ctx.lineWidth=Math.max(1,sc*.18);

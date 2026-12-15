@@ -34,18 +34,18 @@ button{border:0;border-radius:6px;padding:9px 16px;font-size:14px;font-weight:70
 button:hover{filter:brightness(1.12)}
 .hint{margin-top:8px;font-size:12px;color:#8fa8bd}
 #pages{padding:22px 0 40px}
-.page{width:210mm;min-height:296mm;margin:0 auto 22px;background:#fff;padding:14mm 13mm 12mm;box-shadow:0 3px 16px rgba(18,38,58,.18);position:relative}
+.page{width:210mm;min-height:296mm;line-height:1.3;margin:0 auto 22px;background:#fff;padding:14mm 13mm 12mm;box-shadow:0 3px 16px rgba(18,38,58,.18);position:relative}
 .doc-head{border-bottom:1px dashed #8a97a3;padding-bottom:5px}
-/* 表頭照報價單定版參數：headOffset 0、logoW 60mm、headGap 1mm、companyCn 18px、companyEn 13.5px、addrSize 12.5px、addrMt -10px，置中 */
+/* 表頭照報價單定版參數：headOffset 0、logoW 60mm、headGap 1mm、companyCn 18px、companyEn 13.5px、addrSize 12.5px、addrMt +2px，置中 */
 .doc-head .head-row{display:flex;align-items:center;justify-content:center;gap:1mm}
 .doc-head img.logo{width:60mm;height:auto;display:block;margin-bottom:1px}
 .doc-head .company{text-align:left}
 .doc-head .company .cn{font-family:"Noto Serif TC","DFKai-SB","BiauKai","標楷體",serif;font-size:18px;font-weight:700;letter-spacing:.03em;color:#2b2b2b;white-space:nowrap;line-height:1.15}
 .doc-head .company .en{font-size:13.5px;letter-spacing:.04em;color:#555;margin-top:3px;white-space:nowrap}
-.doc-head .addr-row{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin-top:-10px}
+.doc-head .addr-row{display:flex;align-items:flex-end;justify-content:center;gap:10px;margin-top:2px;position:relative}
 .doc-head .addr{font-size:12.5px;color:#333;letter-spacing:0;white-space:nowrap;min-width:0}
 .doc-head .addr u{text-underline-offset:3px}
-.doc-head .form-no{font-size:10.5px;color:#8a97a3;letter-spacing:.1em;text-align:right;white-space:nowrap;padding-bottom:1px}
+.doc-head .form-no{position:absolute;right:0;bottom:1px;font-size:10.5px;color:#8a97a3;letter-spacing:.1em;text-align:right;white-space:nowrap}
 .doc-title{text-align:center;font-size:27px;font-weight:700;letter-spacing:.22em;text-indent:.22em;color:#6e7a85;margin:20px 0 14px}
 .meta{width:100%;border-collapse:collapse;font-size:12.5px;margin-bottom:12px}
 .meta td{border:1px solid #9fb0c0;padding:5px 9px;background:#f4f7fa}
@@ -73,10 +73,16 @@ table.data tr.final td{background:#fff3e0;font-weight:700}
   body{background:#fff}
   .toolbar{display:none}
   #pages{padding:0}
-  .page-scale{width:auto!important;height:auto!important;margin:0}
-  .page{transform:none!important}
-  .page{width:auto;min-height:auto;margin:0;box-shadow:none;padding:10mm 9mm;page-break-after:always}
-  .page:last-child{page-break-after:auto}
+  .page-scale{width:auto!important;height:auto!important;margin:0!important;break-after:page;page-break-after:always}
+  .page-scale:last-child{break-after:auto;page-break-after:auto}
+  .page{transform:none!important;width:auto;height:284mm;min-height:0;margin:0;box-shadow:none;padding:8mm 9mm;overflow:hidden;break-inside:avoid;page-break-inside:avoid;line-height:1.25}
+  .doc-title{margin:12px 0 9px;font-size:24px}
+  .meta{margin-bottom:8px}
+  .meta td{padding:3px 8px}
+  table.data th,table.data td{padding:2.4px 1px}
+  table.data.dense{font-size:8.5px;line-height:1.15}
+  table.data.dense th,table.data.dense td{padding:.6px 1px}
+  .page-foot{bottom:5mm;left:9mm;right:9mm}
   @page{size:A4 portrait;margin:0}
 }
 html{-webkit-text-size-adjust:100%}
@@ -455,7 +461,7 @@ function fitHeads(page){
     const addr=row.querySelector(".addr"); if(!addr)return;
     addr.style.fontSize="";
     let size=12.5;
-    while(row.scrollWidth>row.clientWidth && size>8){size-=0.5;addr.style.fontSize=size+"px";}
+    while(addr.scrollWidth>row.clientWidth-64 && size>8){size-=0.5;addr.style.fontSize=size+"px";}
   });
   page.querySelectorAll(".head-row").forEach(row=>{
     const cn=row.querySelector(".cn"),en=row.querySelector(".en"); if(!cn||!en)return;
