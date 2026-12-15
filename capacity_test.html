@@ -40,10 +40,10 @@ button:hover{filter:brightness(1.12)}
 .doc-head .head-row{display:flex;align-items:center;justify-content:center;gap:1mm}
 .doc-head img.logo{width:60mm;height:auto;display:block;margin-bottom:1px}
 .doc-head .company{text-align:left}
-.doc-head .company .cn{font-family:"Noto Serif TC","DFKai-SB","BiauKai","標楷體",serif;font-size:18px;font-weight:700;letter-spacing:.1em;color:#2b2b2b;white-space:nowrap;line-height:1.15}
-.doc-head .company .en{font-size:13.5px;letter-spacing:.14em;color:#555;margin-top:3px;white-space:nowrap}
+.doc-head .company .cn{font-family:"Noto Serif TC","DFKai-SB","BiauKai","標楷體",serif;font-size:18px;font-weight:700;letter-spacing:.03em;color:#2b2b2b;white-space:nowrap;line-height:1.15}
+.doc-head .company .en{font-size:13.5px;letter-spacing:.04em;color:#555;margin-top:3px;white-space:nowrap}
 .doc-head .addr-row{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin-top:-10px}
-.doc-head .addr{font-size:12.5px;color:#333;letter-spacing:.03em;white-space:nowrap}
+.doc-head .addr{font-size:12.5px;color:#333;letter-spacing:0;white-space:nowrap;min-width:0}
 .doc-head .addr u{text-underline-offset:3px}
 .doc-head .form-no{font-size:10.5px;color:#8a97a3;letter-spacing:.1em;text-align:right;white-space:nowrap;padding-bottom:1px}
 .doc-title{text-align:center;font-size:27px;font-weight:700;letter-spacing:.22em;text-indent:.22em;color:#6e7a85;margin:20px 0 14px}
@@ -192,7 +192,7 @@ function headHTML(title){
   return '<div class="doc-head"><div class="head-row"><img class="logo" alt="YUASA" src="'+LOGO+'">'+
   '<div class="company"><div class="cn">臺灣湯淺電池股份有限公司</div>'+
   '<div class="en">TAIWAN·YUASA·BATTERY·CO.,·LTD.</div></div></div>'+
-  '<div class="addr-row"><div class="addr">總公司：新北市新莊區福營路227巷11號　TEL：<u>(02)2901-8261</u>　FAX：(02)2903-9626</div>'+
+  '<div class="addr-row"><div class="addr">總公司：新北市新莊區福營路227巷11號 TEL：<u>(02)2901-8261</u> FAX：(02)2903-9626</div>'+
   '<div class="form-no">CTE-PC-C</div></div></div>'+
   '<div class="doc-title">'+title+"</div>"+metaHTML();
 }
@@ -450,6 +450,21 @@ $("upload").addEventListener("change",e=>{handleUpload(e.target.files[0]);e.targ
   if(ev==="drop")handleUpload(e.dataTransfer.files[0]);
 }));
 
+function fitHeads(page){
+  page.querySelectorAll(".addr-row").forEach(row=>{
+    const addr=row.querySelector(".addr"); if(!addr)return;
+    addr.style.fontSize="";
+    let size=12.5;
+    while(row.scrollWidth>row.clientWidth && size>8){size-=0.5;addr.style.fontSize=size+"px";}
+  });
+  page.querySelectorAll(".head-row").forEach(row=>{
+    const cn=row.querySelector(".cn"),en=row.querySelector(".en"); if(!cn||!en)return;
+    cn.style.fontSize="";en.style.fontSize="";
+    let c=18,e=13.5;
+    const total=()=>[...row.children].reduce((a,el)=>a+el.offsetWidth,0)+4;
+    while(total()>row.clientWidth && c>12){c-=0.5;e-=0.375;cn.style.fontSize=c+"px";en.style.fontSize=e+"px";}
+  });
+}
 function fitPages(){
   const avail=document.documentElement.clientWidth-16;
   document.querySelectorAll("#pages .page").forEach(page=>{
@@ -459,6 +474,7 @@ function fitPages(){
       page.parentNode.insertBefore(wrap,page);wrap.appendChild(page);
     }
     page.style.transform="";
+    fitHeads(page);
     const w=page.offsetWidth,h=page.offsetHeight;
     const sc=Math.min(1,avail/w);
     page.style.transformOrigin="top left";
