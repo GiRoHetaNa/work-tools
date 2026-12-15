@@ -39,6 +39,8 @@ python3 ship_notice.py --model FTN50-12IFR --qty 1 \
 
 ## 網頁版工具（GitHub Pages）
 
+- **工作工具入口（所有連結集中）**：https://girohetana.github.io/work-tools/
+
 - 工作小工具（庫存表整理＋工廠排程整理，瀏覽器本機處理不上傳）：https://girohetana.github.io/work-tools/work_tools.html
 - 出貨通知產生器（填表即時預覽、一鍵複製，不寄信）：https://girohetana.github.io/work-tools/ship_notice.html
 - 出廠測試報告／授權書：https://girohetana.github.io/work-tools/damn_job.html
