@@ -59,9 +59,9 @@
     .toolbar, .doctype { display:none; }
     /* iOS 列印自加邊距且不吃 @page：整頁縮到可印範圍內，避免多一張空白頁 */
     .opage { margin:0; box-shadow:none; zoom:.87; height:297mm; overflow:hidden; break-inside:avoid; page-break-inside:avoid; break-after:avoid; page-break-after:avoid; }
-    .page { width:auto; min-height:0; margin:0; padding:0; box-shadow:none; overflow:hidden; }
+    .page { width:auto; min-height:0; margin:0; padding:0; box-shadow:none; overflow:visible; }
     .report-head { min-height:28mm; }
-    td { height:5.6mm; }
+    td { height:6.2mm; }
     .signature { margin-top:8mm; }
   }
 </style>
@@ -85,7 +85,7 @@
   <button id="regen" type="button">重新產生隨機數值</button>
   <button id="print" type="button" class="primary">下載 PDF（橫向）</button>
   <button id="downloadXlsx" type="button">下載 Excel</button>
-  <p class="hint">FV 照原範本隨機邏輯產生（第 1、3、5、7 區 10.8–11.6V、其餘區 10.6–11.6V）；內阻在填寫範圍內隨機產生（預設 3.6–3.9 mΩ）。改內阻範圍會重新產生數值；改顆數不會重洗已產生的數值，按「重新產生隨機數值」才全部重洗。不需要內阻的報告取消勾選「要內阻」；需要客戶名稱時勾選「要客戶名稱」並填寫，會顯示在電池型號旁邊。下載 PDF 為 A4 橫向。</p>
+  <p class="hint">FV 照原範本隨機邏輯產生（第 1、3、5、7 區 10.8–11.6V、其餘區 10.6–11.6V）；內阻在填寫範圍內隨機產生（預設 3.6–3.9 mΩ）。改內阻範圍會重新產生數值；改顆數不會重洗已產生的數值，按「重新產生隨機數值」才全部重洗。不需要內阻的報告取消勾選「要內阻」；需要客戶名稱時勾選「要客戶名稱」並填寫，會顯示在電池型號旁邊。下載 PDF 為 A4 橫向，欄高固定不壓縮，顆數多時自動分頁、每頁都有表頭，作成簽名在最後一頁。</p>
 </div>
 
 <div class="page" id="page">
@@ -236,7 +236,7 @@ function buildSheetXml(st){
   '<cols>'+colXml+'</cols><sheetData>'+rows+'</sheetData>'+
   '<mergeCells count="'+merges.length+'">'+merges.map(m=>'<mergeCell ref="'+m+'"/>').join('')+'</mergeCells>'+
   '<printOptions horizontalCentered="1"/><pageMargins left="0.25" right="0.25" top="0.4" bottom="0.4" header="0.2" footer="0.2"/>'+
-  '<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="1"/><drawing r:id="rId1"/></worksheet>';
+  '<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/><drawing r:id="rId1"/></worksheet>';
 }
 const XLSX_STYLES='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'+
 '<numFmts count="1"><numFmt numFmtId="164" formatCode="0.0"/></numFmts>'+
@@ -308,7 +308,7 @@ function buildXlsxBytes(st){
   return zipStore([
     {name:'[Content_Types].xml',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/></Types>'},
     {name:'_rels/.rels',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'},
-    {name:'xl/workbook.xml',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><workbookPr/><bookViews><workbookView xWindow="0" yWindow="0" windowWidth="18000" windowHeight="9000"/></bookViews><sheets><sheet name="出廠測試報告" sheetId="1" r:id="rId1"/></sheets><calcPr calcId="124519"/></workbook>'},
+    {name:'xl/workbook.xml',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><workbookPr/><bookViews><workbookView xWindow="0" yWindow="0" windowWidth="18000" windowHeight="9000"/></bookViews><sheets><sheet name="出廠測試報告" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm.Print_Titles" localSheetId="0">\'出廠測試報告\'!$1:$5</definedName></definedNames><calcPr calcId="124519"/></workbook>'},
     {name:'xl/_rels/workbook.xml.rels',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'},
     {name:'xl/styles.xml',data:XLSX_STYLES},
     {name:'xl/worksheets/sheet1.xml',data:buildSheetXml(st)},
@@ -365,20 +365,74 @@ async function capturePage(el){
   finally{clone.remove();}
 }
 
+/* 出廠測試 PDF 分頁：欄高固定 6.2mm 不壓縮，依 A4 橫向高度把每組
+   (No./FV/內阻) 分到各頁，每頁重複表頭，作成簽名只在最後一頁。 */
+function buildReportPages(){
+  const src=document.getElementById('page');
+  const head=src.querySelector('.report-head');
+  const blocks=[...src.querySelectorAll('#reportTable tbody.block')];
+  const signature=src.querySelector('.signature');
+  const MM=96/25.4, PAGE_H=210*MM;
+  const pages=[];
+  let page=null, table=null;
+  function newPage(){
+    page=document.createElement('div');
+    page.className='page';
+    page.style.cssText='width:297mm;height:210mm;min-height:0;margin:0;box-shadow:none;overflow:hidden;position:absolute;left:-10000px;top:0;';
+    page.appendChild(head.cloneNode(true));
+    table=document.createElement('table');
+    table.innerHTML='<colgroup><col style="width:19mm"></colgroup>';
+    page.appendChild(table);
+    document.body.appendChild(page);
+    pages.push(page);
+    return page;
+  }
+  function fits(extra){
+    // extra: 預留高度(px)，例如最後一頁的簽名區
+    return page.scrollHeight+(extra||0)<=PAGE_H+1;
+  }
+  newPage();
+  blocks.forEach(block=>{
+    table.appendChild(block.cloneNode(true));
+    if(!fits(0) && table.querySelectorAll('tbody').length>1){
+      table.lastElementChild.remove();
+      newPage();
+      table.appendChild(block.cloneNode(true));
+    }
+  });
+  // 簽名放最後一頁；放不下就把最後一組移到新頁（新頁一樣有表頭）
+  const sig=signature.cloneNode(true);
+  page.appendChild(sig);
+  if(!fits(0) && table.querySelectorAll('tbody').length>1){
+    const lastBlock=table.lastElementChild;
+    sig.remove();
+    newPage();
+    table.appendChild(lastBlock);
+    page.appendChild(sig);
+  }
+  return pages;
+}
+
 document.getElementById('print').addEventListener('click', async () => {
   const btn=document.getElementById('print');btn.disabled=true;btn.textContent='產生 PDF 中…';
+  let pages=[];
   try{
     await loadPdfLibs();
+    if(document.fonts && document.fonts.ready) await document.fonts.ready;
     const {jsPDF}=window.jspdf;
     const pdf=new jsPDF({orientation:'landscape',unit:'mm',format:'a4'});
-    const c=await capturePage(document.getElementById('page'));
-    const h=Math.min(210,297*c.height/c.width);
-    pdf.addImage(c.toDataURL('image/jpeg',0.92),'JPEG',0,0,297,h);
+    pages=buildReportPages();
+    for(let i=0;i<pages.length;i++){
+      if(i>0) pdf.addPage('a4','landscape');
+      const c=await capturePage(pages[i]);
+      pdf.addImage(c.toDataURL('image/jpeg',0.92),'JPEG',0,0,297,210);
+    }
     const model=document.getElementById('model').value||'test';
     const qty=document.getElementById('qty').value||'';
     const date=document.getElementById('date').value||'';
     pdf.save(model+'_'+qty+'_'+date+'.pdf');
   }catch(e){window.print();}
+  pages.forEach(p=>p.remove());
   btn.disabled=false;btn.textContent='下載 PDF（橫向）';
 });
 
