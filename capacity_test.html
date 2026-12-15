@@ -6,6 +6,7 @@
 <title>電池容量測試報告產生器</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#e8ecf1;color:#1c2733;font-family:"Noto Sans TC","Microsoft JhengHei",sans-serif}
@@ -14,7 +15,13 @@ body{margin:0;background:#e8ecf1;color:#1c2733;font-family:"Noto Sans TC","Micro
 .toolbar h1 span{color:#ff5a4e}
 .fields{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end}
 .fields label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:#b9c9d8}
-.fields input{background:#fff;border:0;border-radius:6px;padding:7px 9px;font-size:14px;width:130px;font-family:inherit}
+.fields input,.fields select{background:#fff;border:0;border-radius:6px;padding:7px 9px;font-size:14px;width:130px;font-family:inherit}
+.fields select{width:104px;font-weight:700;color:#12263a}
+.upload-label{background:#177245;color:#fff!important;border-radius:6px;padding:9px 14px;font-size:14px!important;font-weight:700;cursor:pointer;justify-content:center}
+.upload-label input{display:none}
+body.dragging{outline:4px dashed #177245;outline-offset:-8px}
+table.data.dense{font-size:9.5px}
+table.data.dense th,table.data.dense td{padding:1px 1px}
 .fields input.narrow{width:86px}
 .btns{display:flex;gap:8px;margin-left:auto}
 button{border:0;border-radius:6px;padding:9px 16px;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit}
@@ -66,6 +73,7 @@ table.data tr.final td{background:#fff3e0;font-weight:700}
 <div class="toolbar">
   <h1>電池容量測試報告<span>產生器</span></h1>
   <div class="fields">
+    <label>測試時數<select id="duration"><option value="1">1 小時</option><option value="2" selected>2 小時</option><option value="8">8 小時</option></select></label>
     <label>製程名稱<input id="process" value="台哥大"></label>
     <label>產品規格<input id="model" value="FTN100-12IFR"></label>
     <label>顆數<input id="qty" type="number" min="1" max="512" value="64" class="narrow"></label>
@@ -77,29 +85,67 @@ table.data tr.final td{background:#fff3e0;font-weight:700}
     <label>電壓設定<input id="vset" value="10.50V" class="narrow"></label>
     <label>時間設定<input id="tset" value="120.0M" class="narrow"></label>
     <label>記憶<input id="memory" value="5M" class="narrow"></label>
+    <label class="upload-label">上傳原始數據<input id="upload" type="file" accept=".xlsx,.xls,.csv,.txt"></label>
     <div class="btns">
       <button class="btn-sub" id="regen">重新產生隨機數值</button>
       <button class="btn-sub" id="xlsx">下載 Excel</button>
       <button class="btn-main" id="print">列印／存 PDF</button>
     </div>
   </div>
-  <div class="hint">每 16 顆一組，自動產出電壓記錄表＋統計表＋曲線圖（64 顆＝12 頁）。數值邏輯照原 Excel：開路電壓 13.107–13.215V，每 5 分鐘依原公式範圍遞減，2 小時終止電壓約 11.3V。</div>
+  <div class="hint" id="hint"></div>
 </div>
 <div id="pages"></div>
 <script>
 "use strict";
-const DROPS=[[710,735],[5,9],[19,21],[30,30],[30,36],[33,37],[33,35],[33,34],[44,50],[30,50],[36,39],[40,42],[43,46],[44,48],[44,50],[47,60],[54,59],[60,63],[55,68],[55,64],[59,71],[70,80],[70,83],[80,100]];
-const TIMES=Array.from({length:25},(_,i)=>{const m=i*5;return Math.floor(m/60)+":"+String(m%60).padStart(2,"0")+":00";});
+const PRESETS={
+  "1":{label:"1 小時",process:"",model:"FTN100-12IFR",capacity:"100AH",current:"-65A",rateLabel:"放電率",rate:"1HR",vset:"10.50V",tset:"60.0M",memoryLabel:"記憶",memory:"5M",stepMin:5,points:13,start:[13170,13221],ymin:10.5,ymax:13.5,
+    steps:[[870,980],[28,36],[60,120],[76,80],[60,90],[70,90],[69,85],[110,120],[110,120],[140,190],[170,180],[200,210]].map(d=>({drop:d})),
+    hint:"1 小時放電（照 1.xlsx）：-65A、60.0M、每 5 分鐘記錄，開路電壓 13.170–13.221V，終止電壓約 11.0–11.1V。每 16 顆一組：記錄表＋統計表＋曲線圖。"},
+  "2":{label:"2 小時",process:"台哥大",model:"FTN100-12IFR",capacity:"",current:"-36.2A",rateLabel:"放電率",rate:"2HR",vset:"10.50V",tset:"120.0M",memoryLabel:"記憶",memory:"5M",stepMin:5,points:25,start:[13107,13215],ymin:10.5,ymax:13.5,
+    steps:[[710,735],[5,9],[19,21],[30,30],[30,36],[33,37],[33,35],[33,34],[44,50],[30,50],[36,39],[40,42],[43,46],[44,48],[44,50],[47,60],[54,59],[60,63],[55,68],[55,64],[59,71],[70,80],[70,83],[80,100]].map(d=>({drop:d})),
+    hint:"2 小時放電（照原 2 小時 Excel）：-36.2A、120.0M、每 5 分鐘記錄，開路電壓 13.107–13.215V，終止電壓約 11.3V。每 16 顆一組：記錄表＋統計表＋曲線圖。"},
+  "8":{label:"8 小時",process:"中華電信",model:"FXH100S3-12IFR",capacity:"100AH",current:"+10.0A",rateLabel:"充電率",rate:"8HR30M",vset:"",tset:"510M",memoryLabel:"記錄",memory:"10M",stepMin:10,points:52,start:[12090,12110],ymin:11,ymax:17.5,
+    steps:[
+      {add:[200,350]},{add:[20,150]},
+      ...Array.from({length:14},()=>({add:[30,50]})),
+      ...Array.from({length:7},()=>({add:[20,40]})),
+      ...Array.from({length:9},()=>({add:[30,50]})),
+      ...Array.from({length:4},()=>({add:[50,70]})),
+      {add:[90,110]},{add:[80,100]},{add:[110,140]},{add:[200,250]},{add:[1260,1300]},
+      {mulAdd:[0.666,1260,1300]},{mulAdd:[1.3,110,140]},{add:[90,110]},{add:[30,50]},
+      {mul:1.003},{mul:0.999},{mul:0.999},{mul:0.999},{mul:0.999},{mul:0.999}],
+    hint:"8 小時充電（照 8.xls）：+10.0A、充電率 8HR30M、時間設定 510M、每 10 分鐘記錄至 8:30，起始電壓約 12.10V，6:50 後升至約 16.5V 平台、終止約 16.7V。每 16 顆一組：記錄表＋統計表＋曲線圖。"}
+};
+let preset=PRESETS["2"];
+let chartYMin=null,chartYMax=null,uploaded=false;
+let TIMES=[];
+function buildTimes(){TIMES=Array.from({length:preset.points},(_,i)=>{const m=i*preset.stepMin;return Math.floor(m/60)+":"+String(m%60).padStart(2,"0")+":00";});}
+buildTimes();
 const COLORS=["#1f4e9c","#e633a0","#b8a400","#00a8b5","#7b2d8b","#a33b20","#0f766e","#2f6df6","#0091ea","#7fb069","#90c695","#d4a017","#5b8def","#e56b9f","#9b7ede","#e07b39"];
 const $=id=>document.getElementById(id);
 let batteries=[];
 function rnd(a,b){return a+Math.floor(Math.random()*(b-a+1));}
 function makeBattery(){
-  const v=[rnd(13107,13215)/1000];
-  for(const [a,b] of DROPS) v.push(Math.round((v[v.length-1]-rnd(a,b)/1000)*1000)/1000);
+  const v=[rnd(preset.start[0],preset.start[1])/1000];
+  for(const st of preset.steps){
+    let x=v[v.length-1];
+    if(st.drop) x-=rnd(st.drop[0],st.drop[1])/1000;
+    else if(st.add) x+=rnd(st.add[0],st.add[1])/1000;
+    else if(st.mulAdd) x+=rnd(st.mulAdd[1],st.mulAdd[2])/1000*st.mulAdd[0];
+    else if(st.mul) x*=st.mul;
+    v.push(Math.round(x*1000)/1000);
+  }
   return v;
 }
+function applyPreset(){
+  preset=PRESETS[$("duration").value]||PRESETS["2"];
+  buildTimes();
+  for(const id of ["process","model","capacity","current","rate","vset","tset","memory"]) $(id).value=preset[id];
+  $("hint").textContent=preset.hint+" 切換時數會套用該原檔的製程／規格／電流等預設並重新產生數值；顆數、日期、批號保留。";
+  batteries=[];uploaded=false;chartYMin=null;chartYMax=null;$("qty").disabled=false;
+}
 function ensureQty(){
+  if(uploaded){$("qty").value=batteries.length;return;}
   const q=Math.max(1,Math.min(512,parseInt($("qty").value)||1));
   while(batteries.length<q) batteries.push(makeBattery());
   batteries.length=q;
@@ -108,8 +154,8 @@ function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;","
 function metaHTML(){
   const f=(k,v)=>"<td>"+k+"：<b>"+esc(v)+"</b></td>";
   return '<table class="meta"><tr>'+f("製程名稱",$("process").value)+f("產品批號",$("batch").value)+f("產品規格",$("model").value)+"</tr>"+
-  "<tr>"+f("電池容量",$("capacity").value)+f("測試電流",$("current").value)+f("放電率",$("rate").value)+"</tr>"+
-  "<tr>"+f("電壓設定",$("vset").value)+f("時間設定",$("tset").value)+f("記憶",$("memory").value)+"</tr>"+
+  "<tr>"+f("電池容量",$("capacity").value)+f("測試電流",$("current").value)+f(preset.rateLabel,$("rate").value)+"</tr>"+
+  "<tr>"+f("電壓設定",$("vset").value)+f("時間設定",$("tset").value)+f(preset.memoryLabel,$("memory").value)+"</tr>"+
   "<tr>"+f("測試日期",$("date").value)+f("列印時間","")+f("檔案名稱","")+"</tr></table>";
 }
 function headHTML(title){
@@ -121,28 +167,30 @@ function footHTML(n,total,range){
 }
 function recordPage(group,start,n,total){
   let h=headHTML("電池容量測試電壓記錄表");
-  h+='<table class="data"><thead><tr><th>時間</th>'+group.map((_,i)=>"<th>NO."+(start+i+1)+"</th>").join("")+"</tr></thead><tbody>";
-  for(let t=0;t<25;t++){
-    h+='<tr'+(t===24?' class="final"':"")+'><td class="time">'+TIMES[t]+"</td>"+
-      group.map(v=>"<td>"+v[t].toFixed(2)+"</td>").join("")+"</tr>";
+  h+='<table class="data'+(TIMES.length>30?' dense':'')+'"><thead><tr><th>時間</th>'+group.map((_,i)=>"<th>NO."+(start+i+1)+"</th>").join("")+"</tr></thead><tbody>";
+  for(let t=0;t<TIMES.length;t++){
+    h+='<tr'+(t===TIMES.length-1?' class="final"':"")+'><td class="time">'+TIMES[t]+"</td>"+
+      group.map(v=>"<td>"+(isFinite(v[t])?v[t].toFixed(2):"—")+"</td>").join("")+"</tr>";
   }
   h+="</tbody></table>"+footHTML(n,total,(start+1)+"–"+(start+group.length));
   return h;
 }
 function judge(v){
-  const set=parseFloat($("vset").value)||10.5;
+  const set=parseFloat($("vset").value);
+  if(!isFinite(set)) return {ok:true,time:TIMES[TIMES.length-1]};
   const idx=v.findIndex(x=>x<set);
-  return idx<0?{ok:true,time:"02:00:00"}:{ok:false,time:TIMES[idx]};
+  return idx<0?{ok:true,time:TIMES[TIMES.length-1]}:{ok:false,time:TIMES[idx]};
 }
 function statsPage(group,start,n,total){
   let h=headHTML("電池容量測試統計表");
-  const ends=group.map(v=>v[24]);
+  const endOf=v=>{for(let i=v.length-1;i>=0;i--)if(isFinite(v[i]))return v[i];return NaN;};
+  const ends=group.map(endOf).filter(isFinite);
   const avg=ends.reduce((a,b)=>a+b,0)/ends.length;
   const okCount=group.filter(v=>judge(v).ok).length;
   h+='<div class="stats-wrap"><table class="data"><thead><tr><th>電池編號</th><th>開路電壓 (V)</th><th>終止時間</th><th>終止電壓 (V)</th><th>判定</th></tr></thead><tbody>';
   group.forEach((v,i)=>{
     const j=judge(v);
-    h+="<tr><td>NO."+(start+i+1)+"</td><td>"+v[0].toFixed(2)+"</td><td>"+j.time+"</td><td>"+v[24].toFixed(2)+
+    h+="<tr><td>NO."+(start+i+1)+"</td><td>"+(isFinite(v[0])?v[0].toFixed(2):"—")+"</td><td>"+j.time+"</td><td>"+(isFinite(endOf(v))?endOf(v).toFixed(2):"—")+
        '</td><td class="'+(j.ok?"ok":"ng")+'">'+(j.ok?"OK":"NG")+"</td></tr>";
   });
   h+="</tbody></table>";
@@ -152,29 +200,30 @@ function statsPage(group,start,n,total){
      "<div><span>終止電壓平均</span><b>"+avg.toFixed(2)+" V</b></div>"+
      "<div><span>終止電壓最低</span><b>"+Math.min(...ends).toFixed(2)+" V</b></div>"+
      "<div><span>終止電壓最高</span><b>"+Math.max(...ends).toFixed(2)+" V</b></div>"+
-     "<div><span>電壓設定</span><b>"+esc($("vset").value)+"</b></div></div></div>";
+     "<div><span>電壓設定</span><b>"+esc($("vset").value||"—")+"</b></div></div></div>";
   h+=footHTML(n,total,(start+1)+"–"+(start+group.length));
   return h;
 }
 function chartPage(group,start,n,total){
   let h=headHTML("電池容量測試電壓曲線圖");
   const W=680,H=470,L=58,R=14,T=16,B=52;
-  const x=t=>L+(W-L-R)*t/24, y=v=>T+(H-T-B)*(13.5-v)/3;
+  const yMin=chartYMin!==null?chartYMin:preset.ymin, yMax=chartYMax!==null?chartYMax:preset.ymax;
+  const x=t=>L+(W-L-R)*t/(TIMES.length-1), y=v=>T+(H-T-B)*(yMax-v)/(yMax-yMin);
   let s='<svg viewBox="0 0 '+W+" "+H+'" width="100%" role="img">';
-  for(let v=10.5;v<=13.51;v+=0.5){
+  for(let v=yMin;v<=yMax+0.01;v+=0.5){
     s+='<line x1="'+L+'" y1="'+y(v)+'" x2="'+(W-R)+'" y2="'+y(v)+'" stroke="#dde5ec"/>'+
        '<text x="'+(L-6)+'" y="'+(y(v)+4)+'" font-size="11" text-anchor="end" fill="#5b6b7a">'+v.toFixed(1)+"</text>";
   }
   const set=parseFloat($("vset").value)||10.5;
-  if(set>=10.5&&set<=13.5)
+  if(isFinite(set)&&set>=yMin&&set<=yMax)
     s+='<line x1="'+L+'" y1="'+y(set)+'" x2="'+(W-R)+'" y2="'+y(set)+'" stroke="#e63329" stroke-dasharray="6 4"/>'+
        '<text x="'+(W-R-4)+'" y="'+(y(set)-5)+'" font-size="11" text-anchor="end" fill="#e63329">電壓設定 '+set.toFixed(2)+'V</text>';
-  for(let t=0;t<=24;t+=2)
+  for(let t=0;t<TIMES.length;t+=(TIMES.length>30?6:2))
     s+='<text x="'+x(t)+'" y="'+(H-B+18)+'" font-size="10.5" text-anchor="middle" fill="#5b6b7a">'+TIMES[t].slice(0,5)+"</text>";
   s+='<text x="'+((L+W-R)/2)+'" y="'+(H-6)+'" font-size="11.5" text-anchor="middle" fill="#33475c">時間（時:分）</text>'+
      '<text x="15" y="'+(H/2)+'" font-size="11.5" text-anchor="middle" fill="#33475c" transform="rotate(-90 15 '+(H/2)+')">電壓值 (V)</text>';
   group.forEach((v,i)=>{
-    const pts=v.map((val,t)=>x(t).toFixed(1)+","+y(val).toFixed(1)).join(" ");
+    const pts=v.map((val,t)=>isFinite(val)?x(t).toFixed(1)+","+y(val).toFixed(1):null).filter(Boolean).join(" ");
     s+='<polyline points="'+pts+'" fill="none" stroke="'+COLORS[i%16]+'" stroke-width="1.6"/>';
   });
   s+="</svg>";
@@ -183,6 +232,190 @@ function chartPage(group,start,n,total){
      "</div></div>"+footHTML(n,total,(start+1)+"–"+(start+group.length));
   return h;
 }
+
+/* ---- 原始數據上傳：自動辨識記錄表並排版 ---- */
+function cellNum(v){
+  if(v===null||v===undefined||v==="")return NaN;
+  if(typeof v==="number")return v;
+  const n=parseFloat(String(v).replace(/,/g,"").trim());
+  return isFinite(n)?n:NaN;
+}
+function parseTimeMin(v){
+  if(v===null||v===undefined||v==="")return NaN;
+  if(v instanceof Date)return v.getHours()*60+v.getMinutes()+v.getSeconds()/60;
+  if(typeof v==="number"){
+    if(v>0&&v<1)return v*1440;              // Excel 時間小數
+    if(v>=0&&v<=600)return v;               // 分鐘
+    return NaN;
+  }
+  const s=String(v).trim();
+  let m=s.match(/^(\d+):(\d{1,2})(?::(\d{1,2}))?$/);
+  if(m)return (+m[1])*60+(+m[2])+(+(m[3]||0))/60;
+  m=s.match(/^(\d+(?:\.\d+)?)\s*(?:M|分|分鐘|min)$/i);
+  if(m)return parseFloat(m[1]);
+  return NaN;
+}
+function fmtTime(min){
+  min=Math.round(min);
+  return Math.floor(min/60)+":"+String(min%60).padStart(2,"0")+":00";
+}
+function findRecordTable(rows){
+  const candidates=[];
+  for(let r=0;r<rows.length;r++){
+    const row=rows[r]||[];
+    for(let c=0;c<row.length;c++){
+      if(!/^NO\.?\s*\d+$/i.test(String(row[c]??"").trim()))continue;
+      let end=c;
+      while(end+1<row.length&&/^NO\.?\s*\d+$/i.test(String(row[end+1]??"").trim()))end++;
+      const count=end-c+1;
+      if(count<1||c<1)continue;
+      const times=[],cols=Array.from({length:count},()=>[]);
+      for(let rr=r+1;rr<rows.length;rr++){
+        const t=parseTimeMin((rows[rr]||[])[c-1]);
+        const vals=[];
+        for(let k=0;k<count;k++)vals.push(cellNum((rows[rr]||[])[c+k]));
+        if(!isFinite(t)||!vals.some(isFinite))break;
+        times.push(t);vals.forEach((v,k)=>cols[k].push(v));
+      }
+      if(times.length>=2)candidates.push({startCol:c,headerRow:r,times,cols,
+        numbers:Array.from({length:count},(_,k)=>parseInt(String(row[c+k]).replace(/\D/g,""),10))});
+      c=end;
+    }
+  }
+  if(!candidates.length)return null;
+  candidates.sort((a,b)=>a.startCol-b.startCol||b.times.length-a.times.length||b.cols.length-a.cols.length);
+  return candidates[0];
+}
+function findTransposed(rows){
+  // 每列一顆電池、欄位是時間
+  for(let r=0;r<Math.min(rows.length,5);r++){
+    const row=rows[r]||[],times=[];
+    let start=-1;
+    for(let c=0;c<row.length;c++){
+      const t=parseTimeMin(row[c]);
+      if(isFinite(t)){if(start<0)start=c;times.push(t);}
+      else if(start>=0)break;
+    }
+    if(times.length<2||start<1)continue;
+    const cols=[];
+    for(let rr=r+1;rr<rows.length;rr++){
+      const vals=times.map((_,k)=>cellNum((rows[rr]||[])[start+k]));
+      if(vals.some(isFinite))cols.push(vals);
+    }
+    if(cols.length)return{times,cols,numbers:cols.map((_,i)=>i+1)};
+  }
+  return null;
+}
+function findGeneric(rows){
+  // 第一欄時間、其餘欄電壓（無 NO 表頭）
+  let best=null;
+  for(let r=0;r<rows.length;r++){
+    const row=rows[r]||[];
+    const width=row.length;
+    if(width<2)continue;
+    const times=[],cols=Array.from({length:width-1},()=>[]);
+    for(let rr=r;rr<rows.length;rr++){
+      const t=parseTimeMin((rows[rr]||[])[0]);
+      const vals=Array.from({length:width-1},(_,k)=>cellNum((rows[rr]||[])[k+1]));
+      if(!isFinite(t)||!vals.some(isFinite))break;
+      times.push(t);vals.forEach((v,k)=>cols[k].push(v));
+    }
+    if(times.length>=2&&(!best||times.length*cols.length>best.times.length*best.cols.length))
+      best={times,cols,numbers:cols.map((_,i)=>i+1)};
+  }
+  return best;
+}
+function extractMeta(sheets){
+  const meta={};
+  const keys=[["process","製程名稱"],["batch","產品批號"],["model","產品規格"],["capacity","電池容量"],
+    ["current","測試電流"],["rate","放電率"],["rate","充電率"],["vset","電壓設定"],["tset","時間設定"],
+    ["memory","記憶"],["memory","記錄"],["date","測試日期"]];
+  for(const rows of sheets)for(const row of rows)for(let c=0;c<(row||[]).length;c++){
+    const s=String(row[c]??"").trim();
+    for(const [field,label] of keys){
+      if(meta[field]!==undefined)continue;
+      const m=s.match(new RegExp("^"+label.split("").join("\\s*")+"\\s*[:：]\\s*(.*)$"));
+      if(m){
+        let v=m[1].trim();
+        if(!v&&row[c+1]!==undefined&&row[c+1]!==null)v=String(row[c+1]).trim();
+        if(v)meta[field]=v;
+        if(label==="充電率")meta.rateLabel="充電率";
+        if(label==="放電率")meta.rateLabel="放電率";
+        if(label==="記錄")meta.memoryLabel="記錄";
+        if(label==="記憶")meta.memoryLabel="記憶";
+      }
+    }
+  }
+  return meta;
+}
+function parseUploadedSheets(sheets){
+  const meta=extractMeta(sheets);
+  let allCols=[],allNumbers=[],times=null;
+  for(const rows of sheets){
+    const table=findRecordTable(rows)||findTransposed(rows)||findGeneric(rows);
+    if(!table)continue;
+    if(!times||table.times.length>times.length)times=table.times;
+    table.cols.forEach((col,i)=>{allCols.push(col);allNumbers.push(table.numbers[i]);});
+  }
+  if(!allCols.length||!times)throw new Error("找不到電壓記錄表（需要時間欄＋電壓欄，或 NO. 編號表頭）");
+  // 原檔多工作表編號遞增；若編號重複且完全相同值才去重
+  const seen=new Set(),cols=[];
+  allCols.forEach((col,i)=>{
+    const key=allNumbers[i]+"|"+col.map(v=>isFinite(v)?v.toFixed(3):"").join(",");
+    if(seen.has(key))return;seen.add(key);cols.push(col);
+  });
+  return{meta,times,batteries:cols};
+}
+function applyUploaded(parsed,fileName){
+  const maxMin=Math.max(...parsed.times);
+  $("duration").value=maxMin<=75?"1":(maxMin<=150?"2":"8");
+  applyPreset();
+  const meta=parsed.meta;
+  for(const id of ["process","model","batch","capacity","current","rate","vset","tset","memory"])
+    if(meta[id]!==undefined)$(id).value=meta[id];
+  if(meta.rateLabel)preset.rateLabel=meta.rateLabel;
+  if(meta.memoryLabel)preset.memoryLabel=meta.memoryLabel;
+  if(meta.date){
+    const m=String(meta.date).match(/(\d{4})[/-](\d{1,2})[/-](\d{1,2})/);
+    if(m)$("date").value=m[1]+"-"+m[2].padStart(2,"0")+"-"+m[3].padStart(2,"0");
+  }
+  batteries=parsed.batteries;
+  TIMES=parsed.times.map(fmtTime);
+  uploaded=true;
+  $("qty").value=batteries.length;$("qty").disabled=true;
+  const vals=batteries.flat().filter(isFinite);
+  chartYMin=Math.floor((Math.min(...vals)-0.3)*2)/2;
+  chartYMax=Math.ceil((Math.max(...vals)+0.3)*2)/2;
+  $("hint").textContent="已上傳原始數據："+fileName+"，共 "+batteries.length+" 顆、"+TIMES.length+
+    " 個時間點（"+TIMES[0]+"–"+TIMES[TIMES.length-1]+"），已自動排版成記錄表＋統計表＋曲線圖。切換時數或按「重新產生隨機數值」會離開上傳數據。";
+  render();
+}
+async function handleUpload(file){
+  if(!file)return;
+  try{
+    let sheets;
+    if(/\.(csv|txt)$/i.test(file.name)){
+      const text=await file.text();
+      const rows=text.split(/\r?\n/).filter(l=>l.trim()).map(l=>
+        l.split(/[,;\t]/).length>1?l.split(/[,;\t]/).map(x=>x.trim()):l.trim().split(/\s+/));
+      sheets=[rows];
+    }else{
+      if(typeof XLSX==="undefined")throw new Error("Excel 解析函式庫載入失敗，請確認網路後重新整理");
+      const wb=XLSX.read(await file.arrayBuffer(),{type:"array",cellDates:true});
+      sheets=wb.SheetNames.map(name=>XLSX.utils.sheet_to_json(wb.Sheets[name],{header:1,raw:true,defval:null}));
+    }
+    applyUploaded(parseUploadedSheets(sheets),file.name);
+  }catch(err){
+    alert("上傳失敗："+err.message);
+  }
+}
+$("upload").addEventListener("change",e=>{handleUpload(e.target.files[0]);e.target.value="";});
+["dragover","dragleave","drop"].forEach(ev=>document.addEventListener(ev,e=>{
+  e.preventDefault();
+  document.body.classList.toggle("dragging",ev==="dragover");
+  if(ev==="drop")handleUpload(e.dataTransfer.files[0]);
+}));
+
 function render(){
   ensureQty();
   const groups=[];
@@ -199,6 +432,7 @@ function render(){
 }
 ["process","model","qty","date","batch","capacity","current","rate","vset","tset","memory"]
   .forEach(id=>$(id).addEventListener("input",render));
+$("duration").addEventListener("change",()=>{applyPreset();render();});
 $("regen").addEventListener("click",()=>{batteries=batteries.map(makeBattery);render();});
 $("print").addEventListener("click",()=>window.print());
 
@@ -262,15 +496,15 @@ $("xlsx").addEventListener("click",()=>{
       ["臺灣湯淺電池股份有限公司","","","","CTE-PC-C"],
       ["電池容量測試電壓記錄表"],
       ["製程名稱: "+$("process").value,"產品批號: "+$("batch").value,"產品規格:"+$("model").value],
-      ["電池容量: "+$("capacity").value,"測試電流:"+$("current").value,"放電率: "+$("rate").value],
-      ["電壓設定: "+$("vset").value,"時間設定:"+$("tset").value,"記憶: "+$("memory").value],
+      ["電池容量: "+$("capacity").value,"測試電流:"+$("current").value,preset.rateLabel+": "+$("rate").value],
+      ["電壓設定: "+$("vset").value,"時間設定:"+$("tset").value,preset.memoryLabel+": "+$("memory").value],
       ["測試日期: "+$("date").value,"列印時間:","檔案名稱:"],
       [],
       ["NO.",...g.map((_,i)=>"NO."+(start+i+1))],
     ];
-    for(let t=0;t<25;t++)rows.push([TIMES[t],...g.map(v=>v[t])]);
+    for(let t=0;t<TIMES.length;t++)rows.push([TIMES[t],...g.map(v=>v[t])]);
     rows.push([],["電池容量測試統計表"],["電池編號","開路電壓","終止時間","終止電壓","判定"]);
-    g.forEach((v,i)=>{const j=judge(v);rows.push(["NO."+(start+i+1),v[0],j.time,v[24],j.ok?"OK":"NG"]);});
+    g.forEach((v,i)=>{const j=judge(v);rows.push(["NO."+(start+i+1),v[0],j.time,v[v.length-1],j.ok?"OK":"NG"]);});
     files.push(["xl/worksheets/sheet"+(gi+1)+".xml",sheetXML(rows)]);
     sheetTags.push('<sheet name="'+name+'" sheetId="'+(gi+1)+'" r:id="rId'+(gi+1)+'"/>');
     rels.push('<Relationship Id="rId'+(gi+1)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet'+(gi+1)+'.xml"/>');
@@ -285,10 +519,11 @@ $("xlsx").addEventListener("click",()=>{
   ];
   const a=document.createElement("a");
   a.href=URL.createObjectURL(zipStore(all));
-  a.download=($("date").value||"capacity-test")+"_"+$("model").value+"_"+batteries.length+"顆.xlsx";
+  a.download=($("date").value||"capacity-test")+"_"+$("model").value+"_"+preset.label.replace(" ","")+"_"+batteries.length+"顆.xlsx";
   a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href),4000);
 });
+applyPreset();
 render();
 </script>
 </body>

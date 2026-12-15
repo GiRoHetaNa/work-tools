@@ -11,7 +11,7 @@
 - `damn_job.html` — 文件產生器（單一 HTML，離線可用）：出廠測試報告／授權書切換
 - `address_lookup.py` — ERP 地址碼模糊查詢（關鍵字比對說明／地址／收貨人，輸出 JSON）
 - `address_lookup.html` — 爛透的ERP地址系統（31002／31017 地址碼模糊查詢，可分客戶代碼篩選；資料 AES-GCM 加密內嵌，輸入密碼解密查詢）
-- `capacity_test.html` — 電池容量測試報告產生器（每 16 顆一組：電壓記錄表＋統計表＋曲線圖，數值邏輯照原 Excel 隨機公式，可列印／存 PDF、下載 Excel）
+- `capacity_test.html` — 電池容量測試報告產生器（只能選 1／2／8 小時：1 小時放電 -65A、2 小時放電 -36.2A、8 小時充電 +10.0A 至 8:30；每 16 顆一組：電壓記錄表＋統計表＋曲線圖，數值邏輯照各原 Excel 隨機公式，可列印／存 PDF、下載 Excel；也可上傳原始數據 xlsx／xls／csv／txt 自動排版成報告）
 
 ## ship_notice.py 用法
 
