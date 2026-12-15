@@ -41,7 +41,7 @@
   .oaddr { font-size:11pt; color:#444; margin-top:2mm; }
   .otitle { text-align:center; font-size:24pt; font-weight:700; margin:16mm 0 12mm; letter-spacing:2px; }
   .obody { font-size:15pt; font-weight:700; line-height:1.75; }
-  .oright { text-align:right; font-size:15pt; font-weight:700; line-height:1.75; margin-top:10mm; }
+  .oright { text-align:left; margin-left:50%; font-size:15pt; font-weight:700; line-height:1.75; margin-top:10mm; }
   .ostamp { text-align:right; font-size:15pt; font-weight:700; margin-top:26mm; }
   .odate { text-align:right; font-size:13pt; margin-top:18mm; }
   @page { size:A4 landscape; margin:8mm 6mm; }
@@ -102,7 +102,7 @@
 <div class="opage hidden" id="originPage">
   <div class="ohead"><img alt="YUASA" id="oLogo"><div class="co">臺灣湯淺電池股份有限公司<small>TAIWAN YUASA BATTERY CO., LTD.</small></div></div>
   <div class="oaddr">總公司:新北市新莊區福營路227巷11號 TEL:(02)2901-8261 FAX:(02)2903-9626</div>
-  <div class="otitle">產地證明書</div>
+  <div class="otitle">授權書</div>
   <div class="obody" id="oBody"></div>
   <div class="oright" id="oRight"></div>
   <div class="ostamp">~特此證明~</div>
@@ -352,9 +352,10 @@ function renderOrigin(){
   document.getElementById('oRight').innerText='型  號：'+st.model+'\n產地：'+st.origin;
   document.getElementById('oDateText').textContent=st.date;
 }
-function docxPara(text,sz,bold,align,spaceBefore){
-  return '<w:p><w:pPr>'+(align?'<w:jc w:val="'+align+'"/>':'')+
-    '<w:spacing w:before="'+(spaceBefore||0)+'" w:line="420" w:lineRule="auto"/></w:pPr>'+
+function docxPara(text,sz,bold,align,spaceBefore,indStart){
+  return '<w:p><w:pPr><w:spacing w:before="'+(spaceBefore||0)+'" w:line="420" w:lineRule="auto"/>'+
+    (indStart?'<w:ind w:start="'+indStart+'" w:end="0"/>':'')+
+    (align?'<w:jc w:val="'+align+'"/>':'')+'</w:pPr>'+
     '<w:r><w:rPr><w:rFonts w:ascii="Microsoft JhengHei" w:eastAsia="Microsoft JhengHei" w:hAnsi="Microsoft JhengHei"/>'+
     (bold?'<w:b/>':'')+'<w:sz w:val="'+sz+'"/><w:szCs w:val="'+sz+'"/></w:rPr>'+
     '<w:t xml:space="preserve">'+xmlEsc(text)+'</w:t></w:r></w:p>';
@@ -364,7 +365,7 @@ function buildDocxBytes(st){
   const drawing='<w:p><w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">'+
     '<wp:extent cx="'+cx+'" cy="'+cy+'"/><wp:docPr id="1" name="logo"/>'+
     '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">'+
-    '<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="0" name="logo.jpeg"/><pic:cNvPicPr/></pic:nvPicPr>'+
+    '<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="2" name="logo.jpeg"/><pic:cNvPicPr/></pic:nvPicPr>'+
     '<pic:blipFill><a:blip r:embed="rId1" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'+
     '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="'+cx+'" cy="'+cy+'"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>'+
     '</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
@@ -372,13 +373,13 @@ function buildDocxBytes(st){
     docxPara('臺灣湯淺電池股份有限公司',38,true)+
     docxPara('TAIWAN YUASA BATTERY CO., LTD.',25,true)+
     docxPara('總公司:新北市新莊區福營路227巷11號 TEL:(02)2901-8261 FAX:(02)2903-9626',22,false)+
-    docxPara('產地證明書',48,true,'center',700)+
+    docxPara('授權書',48,true,'center',700)+
     docxPara('茲證明 本公司供應之閥調式鉛酸蓄電池 '+st.model+'，產地為'+st.origin+'。本證明僅提供'+st.customer+'用於下列案件。',30,true,'',500)+
     docxPara('案  名：'+st.caseName,30,true)+
     docxPara('案  號：'+st.caseNo,30,true)+
     docxPara('業  主：'+st.owner,30,true)+
-    docxPara('型  號：'+st.model,30,true,'right',500)+
-    docxPara('產地：'+st.origin,30,true,'right')+
+    docxPara('型  號：'+st.model,30,true,'',500,4700)+
+    docxPara('產地：'+st.origin,30,true,'',0,4700)+
     docxPara('~特此證明~',30,true,'right',1400)+
     docxPara(st.date,26,false,'right',900);
   const documentXml='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'+
