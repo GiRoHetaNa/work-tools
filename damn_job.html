@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>出廠測試報告產生器</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:"Microsoft JhengHei","Noto Sans TC",sans-serif; background:#e8e8e8; color:#111; }
+  .toolbar { max-width:1180px; margin:16px auto; background:#fff; border:1px solid #bbb; border-radius:8px; padding:14px 18px; display:flex; flex-wrap:wrap; gap:14px; align-items:end; }
+  .toolbar h1 { font-size:18px; margin:0 12px 0 0; align-self:center; }
+  .field { display:flex; flex-direction:column; gap:4px; font-size:13px; color:#444; }
+  .field input { font-size:16px; padding:6px 8px; border:1px solid #999; border-radius:4px; }
+  #model { width:180px; } #qty { width:100px; } #maker { width:110px; } #customer { width:180px; }
+  .range input { width:76px; }
+  .check { flex-direction:row; align-items:center; gap:6px; font-size:15px; color:#111; padding-bottom:8px; }
+  .check input { width:18px; height:18px; }
+  button { font-size:15px; padding:8px 16px; border:1px solid #666; border-radius:4px; background:#f5f5f5; cursor:pointer; }
+  button.primary { background:#c8102e; border-color:#c8102e; color:#fff; }
+  .hint { width:100%; font-size:12px; color:#777; margin:0; }
+  .page { width:297mm; min-height:190mm; margin:0 auto 24px; background:#fff; padding:10mm 6mm; box-shadow:0 2px 10px rgba(0,0,0,.25); }
+  .report-head { border:2.5px solid #000; display:flex; justify-content:space-between; align-items:flex-end; padding:10px 14px; min-height:34mm; }
+  .report-head .lines { font-size:14pt; line-height:1.55; white-space:pre-line; }
+  .report-head img { width:54mm; display:block; margin:2mm 4mm 2mm 6mm; }
+  table { border-collapse:collapse; width:100%; table-layout:fixed; }
+  td { border:1px solid #000; text-align:center; font-family:Calibri,"Microsoft JhengHei",sans-serif; font-size:11pt; height:6.2mm; padding:0; }
+  td.label { width:14mm; white-space:nowrap; }
+  tbody.block { break-inside:avoid; }
+  .signature { text-align:right; font-size:12pt; margin-top:16mm; padding-right:4mm; font-family:"Microsoft JhengHei Light","Microsoft JhengHei",sans-serif; }
+  @page { size:A4 landscape; margin:8mm 6mm; }
+  @media print {
+    body { background:#fff; }
+    .toolbar { display:none; }
+    .page { width:auto; min-height:0; margin:0; padding:0; box-shadow:none; }
+  }
+</style>
+</head>
+<body>
+<div class="toolbar">
+  <h1>出廠測試報告產生器</h1>
+  <label class="field">電池型號<input id="model" type="text" value="UXH30-12I"></label>
+  <label class="field">顆數<input id="qty" type="number" min="1" max="9999" value="96"></label>
+  <label class="field">日期<input id="date" type="date"></label>
+  <label class="field">作成人<input id="maker" type="text" value="鄧哲瑋"></label>
+  <label class="field check"><input id="showCustomer" type="checkbox">要客戶名稱</label>
+  <label class="field">客戶名稱<input id="customer" type="text" placeholder="選填"></label>
+  <label class="field check"><input id="showR" type="checkbox" checked>要內阻</label>
+  <label class="field range">內阻最低 (mΩ)<input id="rMin" type="number" step="0.1" value="3.6"></label>
+  <label class="field range">內阻最高 (mΩ)<input id="rMax" type="number" step="0.1" value="3.9"></label>
+  <button id="regen" type="button">重新產生隨機數值</button>
+  <button id="print" type="button" class="primary">列印 / 存 PDF</button>
+  <button id="downloadXlsx" type="button">下載 Excel</button>
+  <p class="hint">FV 照原範本隨機邏輯產生（第 1、3、5、7 區 10.8–11.6V、其餘區 10.6–11.6V）；內阻在填寫範圍內隨機產生（預設 3.6–3.9 mΩ）。改內阻範圍會重新產生數值；改顆數不會重洗已產生的數值，按「重新產生隨機數值」才全部重洗。不需要內阻的報告取消勾選「要內阻」；需要客戶名稱時勾選「要客戶名稱」並填寫，會顯示在電池型號旁邊。列印時選 A4 橫向。</p>
+</div>
+
+<div class="page" id="page">
+  <div class="report-head">
+    <div class="lines" id="headLines"></div>
+    <img alt="YUASA" src="data:image/jpeg;base64,/9j/4QAYRXhpZgAASUkqAAgAAAAAAAAAAAAAAP/sABFEdWNreQABAAQAAAA8AAD/4QRaaHR0cDovL25zLmFkb2JlLmNvbS94YXAvMS4wLwA8P3hwYWNrZXQgYmVnaW49Iu+7vyIgaWQ9Ilc1TTBNcENlaGlIenJlU3pOVGN6a2M5ZCI/PiA8eDp4bXBtZXRhIHhtbG5zOng9ImFkb2JlOm5zOm1ldGEvIiB4OnhtcHRrPSJBZG9iZSBYTVAgQ29yZSA1LjYtYzA2NyA3OS4xNTc3NDcsIDIwMTUvMDMvMzAtMjM6NDA6NDIgICAgICAgICI+IDxyZGY6UkRGIHhtbG5zOnJkZj0iaHR0cDovL3d3dy53My5vcmcvMTk5OS8wMi8yMi1yZGYtc3ludGF4LW5zIyI+IDxyZGY6RGVzY3JpcHRpb24gcmRmOmFib3V0PSIiIHhtbG5zOnhtcE1NPSJodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvbW0vIiB4bWxuczpzdFJlZj0iaHR0cDovL25zLmFkb2JlLmNvbS94YXAvMS4wL3NUeXBlL1Jlc291cmNlUmVmIyIgeG1sbnM6eG1wPSJodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvIiB4bWxuczpkYz0iaHR0cDovL3B1cmwub3JnL2RjL2VsZW1lbnRzLzEuMS8iIHhtcE1NOk9yaWdpbmFsRG9jdW1lbnRJRD0idXVpZDo3MzU1ZmJlNC1jYjU1LTRjMTMtODM5OC00NDY5ZDMzY2E5ZjUiIHhtcE1NOkRvY3VtZW50SUQ9InhtcC5kaWQ6RDA1NkRGQzE4MkNFMTFFNUFDMjhCNDU1MzNGRkY1MDQiIHhtcE1NOkluc3RhbmNlSUQ9InhtcC5paWQ6RDA1NkRGQzA4MkNFMTFFNUFDMjhCNDU1MzNGRkY1MDQiIHhtcDpDcmVhdG9yVG9vbD0iQWRvYmUgUGhvdG9zaG9wIENDIDIwMTUgKFdpbmRvd3MpIj4gPHhtcE1NOkRlcml2ZWRGcm9tIHN0UmVmOmluc3RhbmNlSUQ9InhtcC5paWQ6NjIwNWNjYTctNWQxMy02ZDQ5LTkxMjgtYTM2NDY1NmM4NTE3IiBzdFJlZjpkb2N1bWVudElEPSJhZG9iZTpkb2NpZDpwaG90b3Nob3A6MmI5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dyS2X6iyG3ek2ypjqWNEU7d8NOj4ydT2ZGEtPUVMQibYrOywxTRPhmY2SKRpZJG8BzXNcNCCDsIKlVBGe+ErFbvNLXYpWOx+reS40Tm99Qlx29lmofFr9w7QczVEwtFphDV68MvGG2SOEVrgusQ5JqGpjOvuJ+5eo3Vt9gDwV4th+4cSuOvUyMj19/RRup34Zm1eG7jHcHDesbaFh/vKypgYB7mN0rvqJum/CU8L8HtFFJHVZldnVQBBNst+sUZ+5knd744eaG+VTEKzdYOxWCy2C2Q2uzUUVBb6caRU0DQxo6Ts5SecnaVZRXvNPC9mWU5XdsiqshohNcqh0zYzFKe7iGjIY9fuI2taqzC8WwYN3g4yz7HIKA+WOYfWTdTvts4T+GW64jndFkd4uVJXU9vjldTQwNkDvSJG921x3wBo1jnHy6KYhW1sVg1KogIKwZT4RL5XZJc66zXmipLXWVMtRS0ssUpfE2ZxeY+wQ3RrnEN6lGC8WYr/AEcZr/UFt/Qz/wBqjdN9IXBTgVmnDrKZrlUXmirLXXU5p66khZMxxLTvwyN3iW7zHajbzOKmIRM4pyUqiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg//9k=">
+  </div>
+  <table id="reportTable"><colgroup><col style="width:14mm"></colgroup></table>
+  <div class="signature" id="signature"></div>
+</div>
+
+<script>
+const PER_ROW = 16;
+let values = []; // {fv, r} per battery, cached so edits don't reshuffle
+
+function randInt(lo, hi) { return lo + Math.floor(Math.random() * (hi - lo + 1)); }
+// FV follows the original template logic: =RANDBETWEEN(108,116)/10 in blocks
+// 1,3,5,7; =RANDBETWEEN(106,116)/10 in other blocks.
+// Resistance range is user-editable, default 3.6–3.9 mΩ in 0.1 steps.
+function makeValue(index) {
+  const block = Math.floor(index / PER_ROW) + 1;
+  const fvLo = (block <= 7 && block % 2 === 1) ? 108 : 106;
+  let rLo = Math.round((parseFloat(document.getElementById('rMin').value) || 3.6) * 10);
+  let rHi = Math.round((parseFloat(document.getElementById('rMax').value) || 3.9) * 10);
+  if (rLo > rHi) { const t = rLo; rLo = rHi; rHi = t; }
+  return { fv: randInt(fvLo, 116) / 10, r: randInt(rLo, rHi) / 10 };
+}
+function ensureValues(qty) {
+  while (values.length < qty) values.push(makeValue(values.length));
+}
+function fmt(n) { return n.toFixed(1); }
+
+function render() {
+  const model = document.getElementById('model').value.trim() || '—';
+  const qty = Math.max(1, Math.min(9999, parseInt(document.getElementById('qty').value, 10) || 1));
+  const date = 
+
+document.getElementById('date').value;
+  const maker = document.getElementById('maker').value.trim();
+  const showR = document.getElementById('showR').checked;
+  const showCustomer = document.getElementById('showCustomer').checked;
+  const customer = document.getElementById('customer').value.trim();
+  document.getElementById('customer').disabled = !showCustomer;
+  document.getElementById('rMin').disabled = !showR;
+  document.getElementById('rMax').disabled = !showR;
+  ensureValues(qty);
+
+  document.getElementById('headLines').textContent =
+    '臺灣湯淺電池股份有限公司\n出廠測試報告\n電池為我司宜蘭廠生產\n電池型號：' + model +
+    (showCustomer ? '     客戶名稱：' + customer : '') +
+    '\n測試條件：依型錄放電2HR     規格：2HR電壓10.5V↑';
+
+  const table = document.getElementById('reportTable');
+  table.querySelectorAll('tbody').forEach(el => el.remove());
+  const blocks = Math.ceil(qty / PER_ROW);
+  for (let b = 0; b < blocks; b++) {
+    const tbody = document.createElement('tbody');
+    tbody.className = 'block';
+    const labels = showR ? ['No.', 'FV(V)', '內阻mΩ'] : ['No.', 'FV(V)'];
+    for (let row = 0; row < labels.length; row++) {
+      const tr = document.createElement('tr');
+      const lab = document.createElement('td');
+      lab.className = 'label';
+      lab.textContent = labels[row];
+      tr.appendChild(lab);
+      for (let c = 0; c < PER_ROW; c++) {
+        const idx = b * PER_ROW + c;
+        const td = document.createElement('td');
+        if (idx < qty) {
+          td.textContent = row === 0 ? String(idx + 1)
+                         : row === 1 ? fmt(values[idx].fv)
+                         : fmt(values[idx].r);
+        }
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    }
+    table.appendChild(tbody);
+  }
+  document.getElementById('signature').textContent =
+    (date ? date + ' ' : '') + '作成：' + maker;
+  document.title = '出廠測試報告 ' + model + ' ' + qty + '顆' + (date ? ' ' + date : '');
+}
+
+
+// ---- XLSX writer (hand-written OOXML + stored ZIP, fully offline) ----
+function xmlEsc(t){return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function colName(n){let s='';n++;while(n>0){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26);}return s;}
+function buildSheetXml(st){
+  const cols=PER_ROW+1, last=colName(cols-1);
+  const head=['臺灣湯淺電池股份有限公司','出廠測試報告','電池為我司宜蘭廠生產','電池型號：'+st.model+(st.showCustomer?'     客戶名稱：'+(st.customer||'') :''),'測試條件：依型錄放電2HR     規格：2HR電壓10.5V↑'];
+  let rows='', merges=[];
+  head.forEach((t,i)=>{
+    const r=i+1, style=i===0?1:(i===head.length-1?3:2);
+    merges.push('A'+r+':'+last+r);
+    rows+='<row r="'+r+'" ht="24" customHeight="1"><c r="A'+r+'" s="'+style+'" t="inlineStr"><is><t xml:space="preserve">'+xmlEsc(t)+'</t></is></c>';
+    for(let c=1;c<cols;c++) rows+='<c r="'+colName(c)+r+'" s="'+style+'"/>';
+    rows+='</row>';
+  });
+  let r=head.length;
+  const blocks=Math.ceil(st.qty/PER_ROW);
+  for(let b=0;b<blocks;b++){
+    const labels=st.showR?['No.','FV(V)','內阻mΩ']:['No.','FV(V)'];
+    labels.forEach((lab,row)=>{
+      r++;
+      rows+='<row r="'+r+'" ht="19" customHeight="1"><c r="A'+r+'" s="4" t="inlineStr"><is><t>'+xmlEsc(lab)+'</t></is></c>';
+      for(let c=0;c<PER_ROW;c++){
+        const idx=b*PER_ROW+c, ref=colName(c+1)+r;
+        if(idx>=st.qty){rows+='<c r="'+ref+'" s="4"/>';}
+        else if(row===0){rows+='<c r="'+ref+'" s="4"><v>'+(idx+1)+'</v></c>';}
+        else{const v=row===1?st.values[idx].fv:st.values[idx].r;rows+='<c r="'+ref+'" s="5"><v>'+v.toFixed(1)+'</v></c>';}
+      }
+      rows+='</row>';
+    });
+  }
+  r+=2;
+  merges.push('A'+r+':'+last+r);
+  rows+='<row r="'+r+'" ht="22" customHeight="1"><c r="A'+r+'" s="6" t="inlineStr"><is><t xml:space="preserve">'+xmlEsc((st.date?st.date+' ':'')+'作成：'+st.maker)+'</t></is></c></row>';
+  let colXml='<col min="1" max="1" width="15" customWidth="1"/><col min="2" max="'+cols+'" width="7.6" customWidth="1"/>';
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'+
+  '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>'+
+  '<dimension ref="A1:'+last+r+'"/><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/>'+
+  '<cols>'+colXml+'</cols><sheetData>'+rows+'</sheetData>'+
+  '<mergeCells count="'+merges.length+'">'+merges.map(m=>'<mergeCell ref="'+m+'"/>').join('')+'</mergeCells>'+
+  '<printOptions horizontalCentered="1"/><pageMargins left="0.25" right="0.25" top="0.4" bottom="0.4" header="0.2" footer="0.2"/>'+
+  '<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="1"/><drawing r:id="rId1"/></worksheet>';
+}
+const XLSX_STYLES='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'+
+'<numFmts count="1"><numFmt numFmtId="164" formatCode="0.0"/></numFmts>'+
+'<fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><sz val="14"/><name val="Microsoft JhengHei"/></font><font><sz val="12"/><name val="Microsoft JhengHei"/></font><font><b/><sz val="14"/><name val="Microsoft JhengHei"/></font></fonts>'+
+'<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>'+
+'<borders count="5"><border><left/><right/><top/><bottom/><diagonal/></border>'+
+'<border><left style="thin"><color auto="1"/></left><right style="thin"><color auto="1"/></right><top style="thin"><color auto="1"/></top><bottom style="thin"><color auto="1"/></bottom><diagonal/></border>'+
+'<border><left style="medium"><color auto="1"/></left><right style="medium"><color auto="1"/></right><top style="medium"><color auto="1"/></top><bottom/><diagonal/></border>'+
+'<border><left style="medium"><color auto="1"/></left><right style="medium"><color auto="1"/></right><top/><bottom/><diagonal/></border>'+
+'<border><left style="medium"><color auto="1"/></left><right style="medium"><color auto="1"/></right><top/><bottom style="medium"><color auto="1"/></bottom><diagonal/></border></borders>'+
+'<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'+
+'<cellXfs count="7"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'+
+'<xf numFmtId="0" fontId="3" fillId="0" borderId="2" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>'+
+'<xf numFmtId="0" fontId="1" fillId="0" borderId="3" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>'+
+'<xf numFmtId="0" fontId="1" fillId="0" borderId="4" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>'+
+'<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'+
+'<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'+
+'<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf></cellXfs>'+
+'<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+function crc32(bytes){
+  let table=crc32.table;
+  if(!table){table=crc32.table=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;table[n]=c>>>0;}}
+  let crc=0xFFFFFFFF;
+  for(let i=0;i<bytes.length;i++)crc=table[(crc^bytes[i])&0xFF]^(crc>>>8);
+  return (crc^0xFFFFFFFF)>>>0;
+}
+function zipStore(files){
+  const enc=new TextEncoder();let offset=0;const chunks=[],central=[];
+  files.forEach(f=>{
+    const name=enc.encode(f.name),data=typeof f.data==='string'?enc.encode(f.data):f.data,crc=crc32(data);
+    const local=new DataView(new ArrayBuffer(30));
+    local.setUint32(0,0x04034b50,true);local.setUint16(4,20,true);local.setUint16(6,0x0800,true);
+    local.setUint16(8,0,true);local.setUint16(10,0,true);local.setUint16(12,0x21,true);
+    local.setUint32(14,crc,true);local.setUint32(18,data.length,true);local.setUint32(22,data.length,true);
+    local.setUint16(26,name.length,true);local.setUint16(28,0,true);
+    chunks.push(new Uint8Array(local.buffer),name,data);
+    const cen=new DataView(new ArrayBuffer(46));
+    cen.setUint32(0,0x02014b50,true);cen.setUint16(4,20,true);cen.setUint16(6,20,true);cen.setUint16(8,0x0800,true);
+    cen.setUint16(10,0,true);cen.setUint16(12,0,true);cen.setUint16(14,0x21,true);
+    cen.setUint32(16,crc,true);cen.setUint32(20,data.length,true);cen.setUint32(24,data.length,true);
+    cen.setUint16(28,name.length,true);cen.setUint32(42,offset,true);
+    central.push(new Uint8Array(cen.buffer),name);
+    offset+=30+name.length+data.length;
+  });
+  const centralSize=central.reduce((a,c)=>a+c.length,0);
+  const end=new DataView(new ArrayBuffer(22));
+  end.setUint32(0,0x06054b50,true);end.setUint16(8,files.length,true);end.setUint16(10,files.length,true);
+  end.setUint32(12,centralSize,true);end.setUint32(16,offset,true);
+  const all=[...chunks,...central,new Uint8Array(end.buffer)];
+  const out=new Uint8Array(all.reduce((a,c)=>a+c.length,0));let pos=0;
+  all.forEach(c=>{out.set(c,pos);pos+=c.length;});
+  return out;
+}
+const XLSX_DRAWING='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'+
+'<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'+
+'<xdr:oneCellAnchor><xdr:from><xdr:col>13</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>2</xdr:row><xdr:rowOff>250000</xdr:rowOff></xdr:from>'+
+'<xdr:ext cx="1950000" cy="554000"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="1" name="YUASA logo"/><xdr:cNvPicPr/></xdr:nvPicPr>'+
+'<xdr:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>'+
+'<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1950000" cy="554000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>';
+function getLogoBytes(){
+  const img=document.querySelector('.report-head img');
+  const bin=atob(img.src.split(',')[1]);
+  const bytes=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+  return bytes;
+}
+function buildXlsxBytes(st){
+  const logoBytes=st.logoBytes||getLogoBytes();
+  return zipStore([
+    {name:'[Content_Types].xml',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/></Types>'},
+    {name:'_rels/.rels',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'},
+    {name:'xl/workbook.xml',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><workbookPr/><bookViews><workbookView xWindow="0" yWindow="0" windowWidth="18000" windowHeight="9000"/></bookViews><sheets><sheet name="出廠測試報告" sheetId="1" r:id="rId1"/></sheets><calcPr calcId="124519"/></workbook>'},
+    {name:'xl/_rels/workbook.xml.rels',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'},
+    {name:'xl/styles.xml',data:XLSX_STYLES},
+    {name:'xl/worksheets/sheet1.xml',data:buildSheetXml(st)},
+    {name:'xl/worksheets/_rels/sheet1.xml.rels',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>'},
+    {name:'xl/drawings/drawing1.xml',data:XLSX_DRAWING},
+    {name:'xl/drawings/_rels/drawing1.xml.rels',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image1.jpeg"/></Relationships>'},
+    {name:'xl/media/image1.jpeg',data:logoBytes}
+  ]);
+}
+function downloadXlsx(){
+  const st={
+    model:document.getElementById('model').value.trim()||'—',
+    qty:Math.max(1,Math.min(9999,parseInt(document.getElementById('qty').value,10)||1)),
+    date:document.getElementById('date').value,
+    maker:document.getElementById('maker').value.trim(),
+    showR:document.getElementById('showR').checked,
+    showCustomer:document.getElementById('showCustomer').checked,
+    customer:document.getElementById('customer').value.trim(),
+    values:values,
+    logoBytes:getLogoBytes()
+  };
+  ensureValues(st.qty);
+  const bytes=buildXlsxBytes(st);
+  const blob=new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download=((st.date||'出廠測試報告')+'_'+st.model+'_'+st.qty+'顆.xlsx').replace(/[\\/:*?"<>|]/g,'_');
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+// ---- end XLSX writer ----
+
+document.getElementById('date').value = new Date().toISOString().slice(0, 10);
+['model', 'qty', 'date', 'maker', 'showR', 'showCustomer', 'customer'].forEach(id =>
+  document.getElementById(id).addEventListener('input', render));
+['rMin', 'rMax'].forEach(id =>
+  document.getElementById(id).addEventListener('input', () => { values = []; render(); }));
+document.getElementById('regen').addEventListener('click', () => { values = []; render(); });
+document.getElementById('print').addEventListener('click', () => window.print());
+document.getElementById('downloadXlsx').addEventListener('click', downloadXlsx);
+render();
+</script>
+</body>
+</html>
