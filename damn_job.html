@@ -108,8 +108,8 @@
   <label class="field">產地<input id="oOrigin" type="text" value="台灣" style="width:90px"></label>
   <label class="field">日期<input id="oDate" type="date"></label>
   <button id="oPrint" type="button" class="primary">下載 PDF</button>
-  <button id="oDownload" type="button">下載 PDF</button>
-  <p class="hint">照正確版授權書格式（標題「授權書」）。寄客戶用 PDF；公司章不放在網頁上，列印後蓋章（蓋在 ~特此證明~ 右上方）。</p>
+  <button id="oDownload" type="button">下載 Word</button>
+  <p class="hint">照正確版授權書格式（標題「授權書」）。寄客戶用 PDF；下載 Word 為可編輯 .docx；公司章不放在網頁上，列印後蓋章（蓋在 ~特此證明~ 右上方）。</p>
 </div>
 
 <div class="opage hidden" id="originPage">
@@ -565,7 +565,106 @@ document.getElementById('oDate').value=new Date().toISOString().slice(0,10);
   document.getElementById(id).addEventListener('input',renderOrigin));
 document.querySelectorAll('input[name="docType"]').forEach(el=>el.addEventListener('change',switchDoc));
 document.getElementById('oPrint').addEventListener('click',downloadPdf);
-document.getElementById('oDownload').addEventListener('click',downloadPdf);
+
+// ---- 授權書 Word (.docx) writer：手寫 OOXML + zipStore，離線可用 ----
+function imgBytes(id){
+  const bin=atob(document.getElementById(id).src.split(',')[1]);
+  const b=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++)b[i]=bin.charCodeAt(i);
+  return b;
+}
+function docxRun(text,pt,bold,underline){
+  return '<w:r><w:rPr><w:rFonts w:ascii="Microsoft JhengHei" w:eastAsia="Microsoft JhengHei" w:hAnsi="Microsoft JhengHei"/>'
+    +(bold?'<w:b/>':'')+(underline?'<w:u w:val="single"/>':'')
+    +'<w:sz w:val="'+Math.round(pt*2)+'"/><w:szCs w:val="'+Math.round(pt*2)+'"/></w:rPr>'
+    +'<w:t xml:space="preserve">'+xmlEsc(text)+'</w:t></w:r>';
+}
+function docxPara(runs,opt){
+  opt=opt||{};
+  let pPr='<w:pPr>';
+  if(opt.align)pPr+='<w:jc w:val="'+opt.align+'"/>';
+  if(opt.before||opt.after||opt.line)
+    pPr+='<w:spacing'+(opt.before?' w:before="'+opt.before+'"':'')+(opt.after?' w:after="'+opt.after+'"':'')
+      +(opt.line?' w:line="'+opt.line+'" w:lineRule="exact"':'')+'/>';
+  if(opt.left||opt.right)
+    pPr+='<w:ind'+(opt.left?' w:left="'+opt.left+'"':'')+(opt.right?' w:right="'+opt.right+'"':'')+'/>';
+  pPr+='</w:pPr>';
+  return '<w:p>'+pPr+runs+'</w:p>';
+}
+function docxImage(rid,cx,cy,name){
+  return '<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0">'
+    +'<wp:extent cx="'+cx+'" cy="'+cy+'"/><wp:docPr id="'+rid.slice(3)+'" name="'+name+'"/>'
+    +'<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+    +'<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="0" name="'+name+'"/><pic:cNvPicPr/></pic:nvPicPr>'
+    +'<pic:blipFill><a:blip r:embed="'+rid+'"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
+    +'<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="'+cx+'" cy="'+cy+'"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>'
+    +'</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>';
+}
+function buildDocxBytes(st){
+  const logo=document.getElementById('oLogo'), top=document.getElementById('oToplite');
+  const MM=36000; // EMU per mm
+  const logoCx=60*MM, logoCy=Math.round(logoCx*logo.naturalHeight/logo.naturalWidth);
+  const topCx=Math.round(56.4*MM), topCy=Math.round(topCx*top.naturalHeight/top.naturalWidth);
+  const noBorder='<w:tblBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/><w:insideH w:val="nil"/><w:insideV w:val="nil"/></w:tblBorders>';
+  const cell=(inner,w)=>'<w:tc><w:tcPr><w:tcW w:w="'+w+'" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>'+inner+'</w:tc>';
+  // 表頭：logo 60mm + 公司名，置中（照定版參數）
+  const head='<w:tbl><w:tblPr><w:tblW w:w="6970" w:type="dxa"/><w:jc w:val="center"/><w:tblLayout w:type="fixed"/>'+noBorder
+    +'<w:tblCellMar><w:left w:w="28" w:type="dxa"/><w:right w:w="28" w:type="dxa"/></w:tblCellMar></w:tblPr>'
+    +'<w:tblGrid><w:gridCol w:w="3458"/><w:gridCol w:w="3512"/></w:tblGrid><w:tr>'
+    +cell(docxPara(docxImage('rId1',logoCx,logoCy,'YUASA logo'),{line:Math.round(logoCy/635)}),3458)
+    +cell(docxPara(docxRun('臺灣湯淺電池股份有限公司',13.5,true),{line:340})
+         +docxPara(docxRun('TAIWAN YUASA BATTERY CO., LTD.',10,false),{line:260}),3512)
+    +'</w:tr></w:tbl>';
+  const addr=docxPara(
+    docxRun('總公司:新北市新莊區福營路227巷11號 TEL:',9.5,false)
+    +docxRun('(02)2901-8261',9.5,false,true)
+    +docxRun(' FAX:(02)2903-9626',9.5,false),
+    {align:'center',before:60,line:280});
+  const title=docxPara(docxRun('授權書',24,true),{align:'center',before:850,line:680});
+  const bodyLines=[
+    '茲證明 本公司供應之閥調式鉛酸蓄電池 '+st.model+'，產地為'+st.origin+'。本證明僅提供'+st.customer+'用於下列案件。',
+    '案 名：'+st.caseName,'案 號：'+st.caseNo,'業 主：'+st.owner,'型 號：'+st.model];
+  const body=bodyLines.map((ln,i)=>
+    docxPara(docxRun(ln,16,true),{left:1191,right:1191,before:i===0?1020:0,line:480})).join('');
+  const right=docxPara(docxRun('產地：'+st.origin,16,true),
+    {align:'right',right:1191,before:1700,line:480});
+  const stamp=docxPara(docxRun('~特此證明~',18,true),
+    {left:6120,before:2550,line:540});
+  // 頁尾：TOPLITE + 日期
+  const foot='<w:tbl><w:tblPr><w:tblW w:w="10772" w:type="dxa"/><w:tblLayout w:type="fixed"/>'+noBorder+'</w:tblPr>'
+    +'<w:tblGrid><w:gridCol w:w="8050"/><w:gridCol w:w="2722"/></w:tblGrid><w:tr>'
+    +cell(docxPara(docxImage('rId2',topCx,topCy,'TOPLITE'),{left:4819,line:Math.round(topCy/635)}),8050)
+    +cell(docxPara(docxRun(st.date,15,true),{before:320,line:480}),2722)
+    +'</w:tr></w:tbl>';
+  const sect='<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>'
+    +'<w:pgMar w:top="737" w:right="567" w:bottom="284" w:left="567" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr>';
+  const documentXml='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    +'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
+    +'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>'
+    +head+addr+title+body+right+stamp
+    +docxPara('',{before:1700,line:200})+foot+sect+'</w:body></w:document>';
+  return zipStore([
+    {name:'[Content_Types].xml',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'},
+    {name:'_rels/.rels',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'},
+    {name:'word/_rels/document.xml.rels',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.jpeg"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image2.png"/></Relationships>'},
+    {name:'word/document.xml',data:documentXml},
+    {name:'word/media/image1.jpeg',data:imgBytes('oLogo')},
+    {name:'word/media/image2.png',data:imgBytes('oToplite')}
+  ]);
+}
+function downloadWord(){
+  const st=originState();
+  const blob=new Blob([buildDocxBytes(st)],
+    {type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download=('授權書-'+st.model+'-'+st.customer+'-'+st.caseNo+'.docx').replace(/[\\/:*?"<>|]/g,'_');
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+// ---- end Word writer ----
+
+document.getElementById('oDownload').addEventListener('click',downloadWord);
 renderOrigin();
 </script>
 <script>
