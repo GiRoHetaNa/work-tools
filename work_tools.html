@@ -1,0 +1,785 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>工作小工具</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --bg:#eef1f4; --panel:#ffffff; --panel2:#f6f8fa; --ink:#17212b; --muted:#5b6b7a;
+    --line:#d7dee6; --accent:#0e6b5c; --accent-ink:#ffffff; --accent-soft:#e2f0ec;
+    --danger:#b3261e; --danger-soft:#fbeae9; --warn:#8a5a00; --warn-soft:#fdf0d3;
+    --ok:#0e6b5c; --ok-soft:#e2f0ec; --soon:#fff4d6;
+    --radius:14px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#10161c; --panel:#18212a; --panel2:#1e2a35; --ink:#e8eef4; --muted:#9db0c0;
+      --line:#2c3c4a; --accent:#2ea88f; --accent-ink:#08130f; --accent-soft:#173a33;
+      --danger:#ff8a80; --danger-soft:#3d1d1b; --warn:#ffcf7a; --warn-soft:#3a2f14;
+      --ok:#5fd3b8; --ok-soft:#173a33; --soon:#38300f;
+    }
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:"Microsoft JhengHei","PingFang TC","Noto Sans TC",system-ui,sans-serif;
+    font-size:16px; line-height:1.55;
+    padding-bottom:max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px));
+  }
+  main{max-width:1180px;margin:0 auto;padding:20px 16px 48px}
+  .intro{color:var(--muted);margin:2px 2px 16px;font-size:.95rem}
+  .intro b{color:var(--ink)}
+  /* 分頁 */
+  .tabs{display:flex;gap:6px;background:var(--panel2);border:1px solid var(--line);
+    border-radius:12px;padding:5px;margin-bottom:16px}
+  .tabs button{
+    flex:1;min-height:48px;border:0;border-radius:9px;background:transparent;color:var(--muted);
+    font:inherit;font-weight:700;font-size:1.05rem;cursor:pointer;padding:10px 8px}
+  .tabs button[aria-selected="true"]{background:var(--panel);color:var(--ink);
+    box-shadow:0 1px 4px rgba(0,0,0,.14)}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
+  .panel[hidden]{display:none}
+  .panel h2{margin:0 0 4px;font-size:1.25rem}
+  .desc{color:var(--muted);margin:0 0 16px;font-size:.95rem}
+  /* 拖放區 */
+  .drop{
+    display:block;
+    border:2px dashed var(--line);border-radius:var(--radius);background:var(--panel2);
+    padding:34px 18px;text-align:center;cursor:pointer;transition:border-color .15s,background .15s}
+  .drop:hover,.drop:focus-visible{border-color:var(--accent);outline:none}
+  .drop.over{border-color:var(--accent);background:var(--accent-soft)}
+  .drop .big{font-size:1.15rem;font-weight:700}
+  .drop .small{color:var(--muted);font-size:.9rem;margin-top:4px}
+  .drop input{display:none}
+  .filename{margin:12px 2px 0;color:var(--muted);font-size:.92rem;word-break:break-all}
+  .filename b{color:var(--ink)}
+  /* 訊息 */
+  .msg{display:none;border-radius:10px;padding:12px 14px;margin:16px 0 0;font-size:.96rem}
+  .msg.show{display:block}
+  .msg.error{background:var(--danger-soft);color:var(--danger);font-weight:600}
+  .msg.warn{background:var(--warn-soft);color:var(--warn)}
+  .msg.ok{background:var(--ok-soft);color:var(--ok)}
+  /* 摘要 */
+  .summary{display:none;margin-top:20px}
+  .summary.show{display:block}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+  .card{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+  .card .label{color:var(--muted);font-size:.85rem}
+  .card .value{font-size:1.45rem;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.3}
+  .card .sub{color:var(--muted);font-size:.85rem}
+  .card.bad .value{color:var(--danger)}
+  .shortage{margin-top:14px;background:var(--danger-soft);border-radius:12px;padding:12px 14px}
+  .shortage h3{margin:0 0 6px;font-size:1rem;color:var(--danger)}
+  .shortage ul{margin:0;padding-left:20px}
+  .shortage .num{font-variant-numeric:tabular-nums;font-weight:700}
+  /* 操作列 */
+  .actions{display:none;flex-wrap:wrap;gap:12px;align-items:end;margin-top:18px}
+  .actions.show{display:flex}
+  .field label{display:block;font-size:.85rem;color:var(--muted);margin-bottom:4px}
+  .field input[type="date"]{
+    font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);
+    border-radius:9px;padding:9px 10px;min-height:46px}
+  button.download{
+    min-height:48px;border:0;border-radius:10px;background:var(--accent);color:var(--accent-ink);
+    font:inherit;font-weight:800;font-size:1.02rem;padding:12px 22px;cursor:pointer}
+  button.download:disabled{opacity:.45;cursor:not-allowed}
+  .outname{color:var(--muted);font-size:.9rem;padding-bottom:12px;word-break:break-all}
+  /* 預覽表 */
+  .preview{display:none;margin-top:20px}
+  .preview.show{display:block}
+  .preview h3{margin:0 0 8px;font-size:1.05rem}
+  .preview .hint{color:var(--muted);font-size:.88rem;margin:0 0 10px}
+  .tablewrap{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  .tablescroll{max-height:560px;overflow:auto}
+  table{border-collapse:collapse;width:100%;font-size:.93rem}
+  th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+  thead th{position:sticky;top:0;background:var(--panel2);z-index:1;white-space:nowrap}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  td.code{font-family:ui-monospace,Consolas,monospace;white-space:nowrap}
+  tr.neg td.avail{color:var(--danger);font-weight:800}
+  tr.soon{background:var(--soon)}
+  tbody tr:last-child td{border-bottom:0}
+  /* 對照表 */
+  details.mapping{margin-top:22px;border:1px solid var(--line);border-radius:12px;background:var(--panel2)}
+  details.mapping summary{cursor:pointer;padding:14px 16px;font-weight:700;min-height:48px}
+  details.mapping .inner{padding:0 16px 16px}
+  details.mapping input[type="search"]{
+    width:100%;font:inherit;color:var(--ink);background:var(--panel);
+    border:1px solid var(--line);border-radius:9px;padding:10px 12px;min-height:46px;margin-bottom:10px}
+  /* 料號上傳 */
+  .maptools{margin-top:22px;border:1px solid var(--line);border-radius:12px;background:var(--panel2);padding:16px}
+  .maptools h3{margin:0 0 4px;font-size:1.05rem}
+  .maptools .desc{margin-bottom:12px}
+  .mapstatus{font-weight:700;margin:0 0 12px}
+  .mapstatus .src{color:var(--muted);font-weight:400;word-break:break-all}
+  .drop.small-drop{padding:20px 14px;background:var(--panel)}
+  .drop.small-drop .big{font-size:1rem}
+  .mapbuttons{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+  button.secondary{
+    min-height:46px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);
+    font:inherit;font-weight:700;padding:10px 16px;cursor:pointer}
+  button.secondary:disabled{opacity:.45;cursor:not-allowed}
+  footer{color:var(--muted);font-size:.88rem;margin-top:18px;padding:0 2px}
+  @media (max-width:640px){
+    main{padding:14px 10px 40px}
+    .panel{padding:16px 12px}
+    .drop{padding:26px 12px}
+    .tablescroll{max-height:none;overflow:visible}
+    table,thead,tbody,tr,td{display:block;width:100%}
+    thead{display:none}
+    tbody tr{border-bottom:1px solid var(--line);padding:8px 4px}
+    tbody tr:last-child{border-bottom:0}
+    td{border-bottom:0;padding:3px 10px;display:flex;gap:10px}
+    td::before{content:attr(data-label);color:var(--muted);flex:0 0 5.2em;font-size:.85rem;padding-top:2px}
+    td.num{text-align:left}
+  }
+</style>
+</head>
+<body>
+<main>
+  <p class="intro">兩個整理工具都在這台裝置的瀏覽器裡處理，<b>檔案不會上傳</b>。開啟頁面需要網路（載入 Excel 處理元件），之後拖檔案進來即可。</p>
+
+  <div class="tabs" role="tablist" aria-label="工具選擇">
+    <button role="tab" id="tab-inv" aria-selected="true" aria-controls="panel-inv">庫存表整理</button>
+    <button role="tab" id="tab-fac" aria-selected="false" aria-controls="panel-fac">工廠排程整理</button>
+  </div>
+
+  <!-- 庫存表 -->
+  <section class="panel" id="panel-inv" role="tabpanel" aria-labelledby="tab-inv">
+    <h2>庫存表整理</h2>
+    <p class="desc">只保留編號、品名、倉/儲/批、庫存、通知出貨，新增「能出貨數量」（= 庫存 − 通知出貨，下載檔裡是公式），表尾合計與系統列會刪掉，並核對合計是否與原始表尾一致。</p>
+
+    <label class="drop" id="drop-inv" tabindex="0">
+      <div class="big">把原始庫存表拖到這裡，或點一下選檔案</div>
+      <div class="small">.xlsx 檔案</div>
+      <input type="file" id="file-inv" accept=".xlsx,.xls" />
+    </label>
+    <p class="filename" id="name-inv"></p>
+    <div class="msg" id="msg-inv" role="alert"></div>
+
+    <div class="summary" id="summary-inv">
+      <div class="cards" id="cards-inv"></div>
+      <div id="extra-inv"></div>
+    </div>
+
+    <div class="actions" id="actions-inv">
+      <div class="field">
+        <label for="date-inv">檔名日期</label>
+        <input type="date" id="date-inv" />
+      </div>
+      <button class="download" id="download-inv" disabled>下載整理好的庫存表</button>
+      <span class="outname" id="outname-inv"></span>
+    </div>
+
+    <div class="preview" id="preview-inv">
+      <h3>預覽</h3>
+      <p class="hint">能出貨數量為負數的列以紅字標示。</p>
+      <div class="tablewrap"><div class="tablescroll"><table id="table-inv"></table></div></div>
+    </div>
+  </section>
+
+  <!-- 工廠排程 -->
+  <section class="panel" id="panel-fac" role="tabpanel" aria-labelledby="tab-fac" hidden>
+    <h2>工廠排程整理</h2>
+    <p class="desc">掃描有「包裝日期」與「料號」表頭的工作表，只挑料號對照表裡有的產品（目前共 <span id="mapping-count-desc">87</span> 個料號，可在下方上傳自己的料號檔取代），只保留排程日期起的列，依包裝日期排序。</p>
+
+    <label class="drop" id="drop-fac" tabindex="0">
+      <div class="big">把工廠排程拖到這裡，或點一下選檔案</div>
+      <div class="small">.xls 或 .xlsx 檔案，檔名帶日期（如 2026_…_12-11）會自動當起始日</div>
+      <input type="file" id="file-fac" accept=".xls,.xlsx" />
+    </label>
+    <p class="filename" id="name-fac"></p>
+    <div class="msg" id="msg-fac" role="alert"></div>
+
+    <div class="summary" id="summary-fac">
+      <div class="cards" id="cards-fac"></div>
+      <div id="extra-fac"></div>
+    </div>
+
+    <div class="actions" id="actions-fac">
+      <div class="field">
+        <label for="date-fac">只保留此日期起的排程</label>
+        <input type="date" id="date-fac" />
+      </div>
+      <button class="download" id="download-fac" disabled>下載整理好的排程</button>
+      <span class="outname" id="outname-fac"></span>
+    </div>
+
+    <div class="preview" id="preview-fac">
+      <h3>預覽</h3>
+      <p class="hint">黃底是起始日起 7 天內的排程。</p>
+      <div class="tablewrap"><div class="tablescroll"><table id="table-fac"></table></div></div>
+    </div>
+
+    <div class="maptools">
+      <h3>料號依據</h3>
+      <p class="desc">上傳你需要的料號，工廠排程就只挑這些。支援 .csv／.xlsx（欄位：料號,型號,品名，型號與品名可缺）與 .txt（一行一個料號）。上傳後會取代目前的清單；已經整理好的排程也會立刻依新清單重新篩選，不用重傳排程檔。</p>
+      <p class="mapstatus" id="map-status"></p>
+      <label class="drop small-drop" id="drop-map" tabindex="0">
+        <div class="big">把料號檔拖到這裡，或點一下選檔案</div>
+        <div class="small">.csv、.xlsx、.xls 或 .txt</div>
+        <input type="file" id="file-map" accept=".csv,.xlsx,.xls,.txt" />
+      </label>
+      <div class="msg" id="msg-map" role="alert"></div>
+      <div class="mapbuttons">
+        <button class="secondary" id="download-map" type="button">下載目前對照表 CSV</button>
+        <button class="secondary" id="restore-map" type="button">還原內嵌預設</button>
+      </div>
+    </div>
+
+    <details class="mapping">
+      <summary id="mapping-summary">料號對照表（87 個料號，工廠排程只挑這些）</summary>
+      <div class="inner">
+        <input type="search" id="mapping-search" placeholder="搜尋料號、型號或品名" aria-label="搜尋料號對照表" />
+        <div class="tablewrap"><div class="tablescroll"><table id="table-mapping"></table></div></div>
+      </div>
+    </details>
+  </section>
+
+  <footer>整理邏輯與 NAS 上 Ruru 跑的 Python 程式相同；料號依據可在工廠排程分頁上傳自己的料號檔取代。</footer>
+</main>
+
+<script>
+"use strict";
+/* 料號對照表：料號 -> [型號, 品名]，由 料號型號對照表.csv 內嵌 */
+var DEFAULT_MAPPING = {"00010002": ["FXH100-12IFR", "FXH電池 FXH100-12IFR (NCO/FR) (內)"], "00070002": ["FXH200-12IFR", "FXH電池 FXH200-12IFR (YBM/FR)(無紙盒)(附桿) (內)"], "00070010": ["FXH200-12IFR", "FXH電池 FXH200-12IFR (YBM/FR)(附桿) (內)"], "00140000": ["FXH45-12IFR", "FXH電池 FXH45-12IFR (EUG/FR) (內)"], "00190000": ["FXH100E-12IFR", "FXH電池 FXH100E-12IFR (NCO/FR) (內)"], "00210000": ["FXH250-12IFR", "FXH電池 FXH250-12IFR (NCO/FR) (內)"], "00250000": ["FXC210-12IFR", "FXC電池 FXC210-12IFR (NCO/FR) (內)"], "00270000": ["FXC250-12IFR", "FXC電池 FXC250-12IFR (NCO/FR) (內)"], "00280001": ["FXH100S3-12IFR", "FXH電池 FXH100S3-12IFR (中華電-EUG/FR)(無紙盒) (內)"], "00300000": ["FXC50-12IFR", "FXC電池 FXC50-12IFR (NCO/FR) (內)"], "02020010": ["NPA105-12IFR", "NPA電池 NPA105-12IFR (NCOI-CE/FR) (內) (C)"], "02020013": ["NPA105-12IFR", "NPA電池 NPA105-12IFR (NCOI-CE/FR)(塑棧-30只) (內) (C)"], "02020015": ["NPA105-12IFR", "NPA電池 NPA105-12IFR (光陽 NCOI-CE/FR) (內) (C)"], "02040000": ["NPA125-12FR", "NPA電池 NPA125-12FR (NCOI-CE/FR) (內)"], "02040003": ["NPA125-12FR", "NPA電池 NPA125-12FR (NCOI-CE/FR)(塑棧) (內)"], "02060000": ["NPA130-12FR", "NPA電池 NPA130-12FR (EUG/FR) (內)"], "02060001": ["NPA130-12FR", "NPA電池 NPA130-12FR (EUG/FR)(無紙盒) (內)"], "02080020": ["NPA100-12IFR", "NPA電池 NPA100-12IFR (EUG/FR) (內) (C2)"], "02080021": ["NPA100-12IFR", "NPA電池 NPA100-12IFR (EUG/FR-無紙盒) (內) (C2)"], "02080023": ["NPA100-12IFR", "NPA電池 NPA100-12IFR (EUG/FR)(塑棧) (內) (C2)"], "02080040": ["NPA100-12IFR", "NPA電池 NPA100-12IFR (TOP/FR) (內) (C2)"], "02080050": ["ETNHY12-100AhFR", "ETN電池 ETNHY12-100AhFR (EATON/FR)"], "02080070": ["NPA100-12IFR", "NPA電池 NPA100-12IFR (NCO/FR) (內) (C2)"], "02140000": ["NPA155-12IFR", "NPA電池 NPA155-12IFR (EUG/FR) (內)"], "02140002": ["NPA155-12IFR", "NPA電池 NPA155-12IFR (EUG/FR)(塑棧) (內)"], "02140003": ["NPA155-12IFR", "NPA電池 NPA155-12IFR (EUG/FR)(無紙箱 (內)"], "02140010": ["NPA155-12IFR", "NPA電池 NPA155-12IFR (TOP/FR) (內)"], "02140020": ["NPA155-12IFR", "NPA電池 NPA155-12IFR(L32) (EUG-2/FR)(塑棧) (內)"], "02140021": ["NPA155-12IFR", "NPA電池 NPA155-12IFR(L32) (日達 EUG-2/FR) (內)"], "02140030": ["ETNHY12-155AhFR", "ETN電池 ETNHY12-155AhFR (EATON/FR)"], "02180000": ["NPA115-12IFR", "NPA電池 NPA115-12IFR (EUG/FR) (內)"], "02180001": ["NPA115-12IFR", "NPA電池 NPA115-12IFR (EUG/FR)(無紙箱 (內)"], "02180002": ["NPA115-12IFR", "NPA電池 NPA115-12IFR (EUG/FR)(塑棧) (內)"], "03750001": ["FTN100-12IFR", "FTN電池 FTN100-12IFR (NCO/FR 空白+貼紙) (內)"], "03750003": ["FTN100-12IFR", "FTN電池 FTN100-12IFR (遠傳 NCO/FR) (內)"], "03760000": ["FTN200-12IFR", "FTN電池 FTN200-12IFR (NCO/FR) (內)"], "03770000": ["FTN50-12IFR", "FTN電池 FTN50-12IFR (NCO/FR) (內)"], "06050003": ["UPZ", "UPZ電池 UPZ 370W-12FR (NCO/FR)(無紙盒) (內) (C2)"], "06070000": ["UXC75-12IFR", "UXC電池 UXC75-12IFR (NCO/FR) (內)"], "06170000": ["UXC100S-12IFR", "UXC電池 UXC100S-12IFR (NCO/FR) (內)"], "06180000": ["UXC50-12IFR", "UXC電池 UXC50-12IFR(手) (NCO/FR) (內)"], "06230000": ["UXH26-12IFR", "UXH電池 UXH26-12IFR (NCO/FR) (內)"], "06230002": ["UXH26-12IFR", "UXH電池 UXH26-12IFR (NCO/FR)(無紙盒) (內)"], "06250000": ["UXH30-12IFR", "UXH電池 UXH30-12IFR (NCO/FR) (內)"], "06270000": ["UXH40-12IFR", "UXH電池 UXH40-12IFR (NCO/FR) (內)"], "06270001": ["UXH40-12IFR", "UXH電池 UXH40-12IFR (NCO/FR)(無紙盒) (內)"], "06270002": ["UXH40-12IFR", "UXH電池 UXH40-12IFR (NCO/FR)(塑棧) (內)"], "06290000": ["UXH50-12IFR", "UXH電池 UXH50-12IFR (NCO/FR) (內)"], "06290001": ["UXH50-12IFR", "UXH電池 UXH50-12IFR (NCO/FR)(無紙盒) (內)"], "06300000": ["UXH60-12IFR", "UXH電池 UXH60-12IFR (NCO/FR) (內)"], "06310000": ["UXH70-12IFR", "UXH電池 UXH70-12IFR (NCO/FR) (內)"], "06310001": ["UXH70-12IFR", "UXH電池 UXH70-12IFR (NCO/FR)(無紙盒) (內)"], "06310002": ["UXH70-12IFR", "UXH電池 UXH70-12IFR (NCO/FR)(塑棧) (內)"], "06310010": ["UXH70-12IFR", "UXH電池 UXH70-12IFR(L32) (日達 EUG-2/FR) (內)"], "06330000": ["UXH80-12IFR", "UXH電池 UXH80-12IFR (NCO/FR) (內)"], "06330002": ["UXH80-12IFR", "UXH電池 UXH80-12IFR (NCO/FR)(無紙盒) (內)"], "06370000": ["UXH90-12IFR", "UXH電池 UXH90-12IFR (EUG/FR) (內) (C2)"], "06370001": ["UXH90-12IFR", "UXH電池 UXH90-12IFR (EUG/FR-無紙盒) (內) (C2)"], "06370002": ["UXH90-12IFR", "UXH電池 UXH90-12IFR (EUG/FR)(塑棧) (內) (C2)"], "06380000": ["UXH100-12N", "UXH電池 UXH100-12N (NO/FR) (內)"], "06410000": ["UXH100-12FR", "UXH電池 UXH100-12FR (NCOI-CE/FR) (內)"], "06410001": ["UXH100-12FR", "UXH電池 UXH100-12FR (NCOI-CE/FR)(無紙盒) (內)"], "06410003": ["UXH100-12FR", "UXH電池 UXH100-12FR (NCOI-CE/FR)(塑棧) (內)"], "09700012": ["EB-100", "電池 EB-100(市充/F式)"], "09700021": ["EB-130", "電池 EB-130(市充/F式)"], "09700031": ["EB-105A", "電池 EB-105A(市充/手)"], "09700040": ["1110K-CMFII", "CMFII電池 1110K-CMFII(市/內耳)"], "09700041": ["1111K-CMFII", "CMFII電池 1111K-CMFII(市/內耳)"], "98022913": ["SMF", "電池 SMF N200 (SP)"], "98022915": ["SMF", "電池 SMF N120 (SP)"], "98022916": ["SMF", "電池 SMF N150 (SP)"], "98030101": ["1110K", "電池 1110K"], "98030103": ["EB190-8V", "電池 EB190-8V(GC8-890)"], "98030104": ["1111K", "電池 1111K"], "98030203": ["EB240-6V", "電池 EB240-6V(GC2-125)"], "98030204": ["GC2-1275", "電池 GC2-1275"], "98031101": ["CS-400", "電池 CS-400"], "98033103": ["UXL110-6", "電池 UXL110-6(日本)"], "98033105": ["UXL220-2", "電池 UXL220-2 (日本)"], "98033107": ["UXL330-2", "電池 UXL330-2 (日本)"], "98033109": ["UXL550-2", "電池 UXL550-2 (日本)"], "98033113": ["SNL", "電池 SNL 1000 ( 6 X 4 式 )"], "98051004": ["NPA100-12IFR", "電池 NPA100-12IFR (NCO/FR)(無紙盒) (V)"], "98051005": ["NPA105-12IFR", "電池 NPA105-12IFR (NCO/FR) (V)"], "98051019": ["NPA155-12IFR", "電池 NPA155-12IFR (NCO/FR)(無紙盒) (V)"], "98051025": ["NPA100-12IFR", "電池 NPA100-12IFR (TOP-4/FR)(無紙盒) (V)"], "98051030": ["FTN100-12IFR", "電池 FTN100-12IFR (NCO/FR) (V)"]};
+/* 目前使用的料號依據：預設為內嵌清單，可由使用者上傳取代 */
+var MAPPING = DEFAULT_MAPPING;
+var mappingSource = "內嵌預設";
+
+function $(id){ return document.getElementById(id); }
+function esc(s){
+  return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){
+    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+  });
+}
+function fmt(n){ return Number(n).toLocaleString("zh-TW"); }
+function pad2(n){ return String(n).padStart(2,"0"); }
+function isoOf(y,m,d){ return y + "-" + pad2(m) + "-" + pad2(d); }
+function todayISO(){
+  var t = new Date();
+  return isoOf(t.getFullYear(), t.getMonth()+1, t.getDate());
+}
+function addDaysISO(iso, days){
+  var p = iso.split("-").map(Number);
+  var dt = new Date(Date.UTC(p[0], p[1]-1, p[2] + days));
+  return isoOf(dt.getUTCFullYear(), dt.getUTCMonth()+1, dt.getUTCDate());
+}
+function toNum(v){
+  if (typeof v === "number" && isFinite(v)) return Math.trunc(v);
+  if (typeof v === "string"){
+    var s = v.replace(/[,\s]/g,"");
+    if (/^-?\d+(\.\d+)?$/.test(s)) return Math.trunc(parseFloat(s));
+  }
+  return null;
+}
+function normCode(v){
+  if (typeof v === "number" && isFinite(v)) return String(Math.trunc(v)).padStart(8,"0");
+  if (typeof v === "string"){
+    var t = v.trim();
+    if (/^\d+$/.test(t) && t.length < 8) t = t.padStart(8,"0");
+    return t;
+  }
+  return null;
+}
+function showMsg(id, text, kind){
+  var el = $(id);
+  el.textContent = text || "";
+  el.className = "msg" + (text ? " show " + (kind || "error") : "");
+}
+function card(label, value, sub, bad){
+  return '<div class="card' + (bad ? " bad" : "") + '"><div class="label">' + esc(label) +
+    '</div><div class="value">' + esc(value) + '</div>' +
+    (sub ? '<div class="sub">' + esc(sub) + '</div>' : "") + "</div>";
+}
+function renderTable(tableId, headers, rows, numericCols, rowClass){
+  var html = "<thead><tr>" + headers.map(function(h,i){
+    return '<th' + (numericCols.indexOf(i) >= 0 ? ' class="num"' : "") + ">" + esc(h) + "</th>";
+  }).join("") + "</tr></thead><tbody>";
+  rows.forEach(function(r, ri){
+    var cls = rowClass ? rowClass(r, ri) : "";
+    html += "<tr" + (cls ? ' class="' + cls + '"' : "") + ">" + r.map(function(v,i){
+      var classes = [];
+      if (numericCols.indexOf(i) >= 0) classes.push("num");
+      if (headers[i] === "編號" || headers[i] === "料號") classes.push("code");
+      if (headers[i] === "能出貨數量") classes.push("avail");
+      var text = (numericCols.indexOf(i) >= 0 && typeof v === "number") ? fmt(v) : v;
+      return '<td data-label="' + esc(headers[i]) + '"' +
+        (classes.length ? ' class="' + classes.join(" ") + '"' : "") + ">" + esc(text) + "</td>";
+    }).join("") + "</tr>";
+  });
+  $(tableId).innerHTML = html + "</tbody>";
+}
+function readWorkbook(file){
+  if (!window.XLSX) throw new Error("Excel 處理元件還沒載入完成，請確認有網路後重新整理頁面再試。");
+  return file.arrayBuffer().then(function(buf){
+    return XLSX.read(buf, {type:"array"});
+  });
+}
+function sheetRows(wb, name){
+  return XLSX.utils.sheet_to_json(wb.Sheets[name], {header:1, defval:null, raw:true});
+}
+function downloadWorkbook(headers, rows, widths, numericCols, formulaCol, filename){
+  var ws = XLSX.utils.aoa_to_sheet([headers].concat(rows));
+  ws["!cols"] = widths.map(function(w){ return {wch:w}; });
+  ws["!autofilter"] = {ref: XLSX.utils.encode_range({s:{r:0,c:0}, e:{r:rows.length, c:headers.length-1}})};
+  rows.forEach(function(r, i){
+    var rowNum = i + 2;
+    numericCols.forEach(function(c){
+      var ref = XLSX.utils.encode_cell({r:i+1, c:c});
+      if (ws[ref]) ws[ref].z = "#,##0";
+    });
+    if (formulaCol >= 0){
+      var fref = XLSX.utils.encode_cell({r:i+1, c:formulaCol});
+      ws[fref] = {t:"n", v:r[formulaCol], f:"D" + rowNum + "-E" + rowNum, z:"#,##0"};
+    }
+  });
+  var wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Sheet1");
+  XLSX.writeFile(wb, filename);
+}
+function setupDrop(dropId, inputId, handler){
+  var drop = $(dropId), input = $(inputId);
+  input.addEventListener("change", function(){
+    if (input.files && input.files[0]) handler(input.files[0]);
+    input.value = "";
+  });
+  ["dragenter","dragover"].forEach(function(ev){
+    drop.addEventListener(ev, function(e){ e.preventDefault(); drop.classList.add("over"); });
+  });
+  ["dragleave","drop"].forEach(function(ev){
+    drop.addEventListener(ev, function(e){ e.preventDefault(); drop.classList.remove("over"); });
+  });
+  drop.addEventListener("drop", function(e){
+    var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) handler(f);
+  });
+  drop.addEventListener("keydown", function(e){
+    if (e.key === "Enter" || e.key === " "){ e.preventDefault(); input.click(); }
+  });
+}
+
+/* ---------- 分頁切換 ---------- */
+function selectTab(which){
+  var inv = which === "inv";
+  $("tab-inv").setAttribute("aria-selected", inv ? "true" : "false");
+  $("tab-fac").setAttribute("aria-selected", inv ? "false" : "true");
+  $("panel-inv").hidden = !inv;
+  $("panel-fac").hidden = inv;
+}
+$("tab-inv").addEventListener("click", function(){ selectTab("inv"); });
+$("tab-fac").addEventListener("click", function(){ selectTab("fac"); });
+
+/* ---------- 庫存表整理 ---------- */
+var INV_KEEP = ["編號","品名","倉/儲/批","庫存","通知出貨"];
+var INV_HEADERS = INV_KEEP.concat(["能出貨數量"]);
+var invState = null;
+
+function invOutName(){
+  return ($("date-inv").value || todayISO()) + "-庫存表整理.xlsx";
+}
+function refreshInvOutName(){ $("outname-inv").textContent = invState ? "下載檔名：" + invOutName() : ""; }
+function refreshInvNote(){
+  if (!invState) return;
+  var codes = {};
+  invState.rows.forEach(function(r){ codes[r[0]] = true; });
+  var newCodes = Object.keys(codes).filter(function(c){ return !MAPPING[c]; }).sort();
+  var notes = [invState.footerNote];
+  if (newCodes.length) notes.push("目前料號依據（" + mappingSource + "）裡沒有的料號 " + newCodes.length + " 個：" + newCodes.join("、"));
+  showMsg("msg-inv", "整理完成。" + notes.join("。") + "。", invState.footerBad ? "warn" : "ok");
+}
+$("date-inv").addEventListener("change", refreshInvOutName);
+
+function processInventory(file){
+  $("name-inv").innerHTML = "檔案：<b>" + esc(file.name) + "</b>";
+  showMsg("msg-inv", "處理中…", "ok");
+  return readWorkbook(file).then(function(wb){
+    var rows = sheetRows(wb, wb.SheetNames[0]);
+    if (!rows.length) throw new Error("檔案是空的。");
+    var header = (rows[0] || []).map(function(h){ return h == null ? "" : String(h).trim(); });
+    var idx = {};
+    INV_KEEP.forEach(function(name){
+      var i = header.indexOf(name);
+      if (i < 0) throw new Error("缺欄位「" + name + "」，表頭是：" + header.filter(Boolean).join("、"));
+      idx[name] = i;
+    });
+    var data = [], footer = null;
+    rows.slice(1).forEach(function(row){
+      function get(name){ return row[idx[name]]; }
+      var rawCode = get("編號");
+      if (typeof rawCode === "string" && rawCode.replace(/\s/g,"").indexOf("合計") === 0){
+        footer = row; return;
+      }
+      var code = normCode(rawCode);
+      if (!code || !/^\d{8}$/.test(code)) return; /* 系統列/空白列 */
+      var stock = toNum(get("庫存")), notify = toNum(get("通知出貨"));
+      if (stock === null || notify === null)
+        throw new Error("料號 " + code + " 的庫存/通知出貨不是數字：" + get("庫存") + " / " + get("通知出貨"));
+      data.push([code,
+        get("品名") == null ? "" : String(get("品名")).trim(),
+        get("倉/儲/批") == null ? "" : String(get("倉/儲/批")).trim(),
+        stock, notify, stock - notify]);
+    });
+    if (!data.length) throw new Error("沒有資料列（編號為 8 位數字的列）。");
+
+    var stockTotal = 0, notifyTotal = 0, codes = {};
+    data.forEach(function(r){ stockTotal += r[3]; notifyTotal += r[4]; codes[r[0]] = true; });
+    var negatives = data.filter(function(r){ return r[5] < 0; })
+                        .sort(function(a,b){ return a[5] - b[5]; });
+    var newCodes = Object.keys(codes).filter(function(c){ return !MAPPING[c]; }).sort();
+
+    /* 與原始表尾合計核對（原表欄位錯位：B=庫存合計、E=通知出貨合計） */
+    var footerNote, footerBad = false;
+    if (footer){
+      var fStock = toNum(footer[1]), fNotify = toNum(footer[4]);
+      var diffs = [];
+      if (fStock !== null && fStock !== stockTotal)
+        diffs.push("庫存合計整理後 " + fmt(stockTotal) + "，表尾 " + fmt(fStock));
+      if (fNotify !== null && fNotify !== notifyTotal)
+        diffs.push("通知出貨合計整理後 " + fmt(notifyTotal) + "，表尾 " + fmt(fNotify));
+      if (diffs.length){ footerBad = true; footerNote = "與表尾不一致：" + diffs.join("；"); }
+      else footerNote = "與原始表尾合計一致";
+    } else {
+      footerNote = "原始檔沒有表尾合計列，未核對";
+    }
+
+    var m = file.name.match(/(\d{4}-\d{2}-\d{2})/);
+    $("date-inv").value = m ? m[1] : todayISO();
+    invState = {rows:data, footerNote:footerNote, footerBad:footerBad};
+    refreshInvOutName();
+
+    $("cards-inv").innerHTML =
+      card("資料列", fmt(data.length) + " 列") +
+      card("料號數", fmt(Object.keys(codes).length) + " 個") +
+      card("庫存合計", fmt(stockTotal)) +
+      card("通知出貨合計", fmt(notifyTotal)) +
+      card("能出貨合計", fmt(stockTotal - notifyTotal)) +
+      card("能出貨為負數", fmt(negatives.length) + " 列", negatives.length ? "庫存不夠通知出貨" : "", negatives.length > 0);
+    var extra = "";
+    if (negatives.length){
+      extra += '<div class="shortage"><h3>最缺前三名</h3><ul>' +
+        negatives.slice(0,3).map(function(r){
+          return "<li><span class=\"num\">" + esc(r[0]) + "</span> " + esc(r[1]) +
+            (r[2] ? "（" + esc(r[2]) + "）" : "") +
+            "：庫存 " + fmt(r[3]) + "、通知出貨 " + fmt(r[4]) +
+            "、能出貨 <span class=\"num\">" + fmt(r[5]) + "</span></li>";
+        }).join("") + "</ul></div>";
+    }
+    $("extra-inv").innerHTML = extra;
+    $("summary-inv").classList.add("show");
+    $("actions-inv").classList.add("show");
+    $("preview-inv").classList.add("show");
+    $("download-inv").disabled = false;
+    renderTable("table-inv", INV_HEADERS, data, [3,4,5], function(r){ return r[5] < 0 ? "neg" : ""; });
+
+    refreshInvNote();
+  }).catch(function(err){
+    invState = null;
+    $("download-inv").disabled = true;
+    showMsg("msg-inv", "處理失敗：" + (err && err.message ? err.message : err), "error");
+  });
+}
+setupDrop("drop-inv", "file-inv", processInventory);
+$("download-inv").addEventListener("click", function(){
+  if (!invState) return;
+  downloadWorkbook(INV_HEADERS, invState.rows, [9.55,54.89,8.33,6.11,9.11,11.66], [3,4,5], 5, invOutName());
+});
+
+/* ---------- 工廠排程整理 ---------- */
+var FAC_HEADERS = ["包裝日期","料號","型號","品名","數量","客戶別","訂單別","印刷別","來源"];
+var facState = null;
+
+function normHead(v){ return v == null ? "" : String(v).replace(/\s+/g,""); }
+function parseMD(value, year){
+  if (typeof value === "number" && value > 40000){
+    var dt = new Date(Date.UTC(1899, 11, 30) + Math.trunc(value) * 86400000);
+    return isoOf(dt.getUTCFullYear(), dt.getUTCMonth()+1, dt.getUTCDate());
+  }
+  if (typeof value === "string"){
+    var full = value.match(/^\s*(20\d{2})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+    if (full) return isoOf(+full[1], +full[2], +full[3]);
+    var m = value.match(/^\s*(\d{1,2})\/(\d{1,2})/);
+    if (m){
+      var mo = +m[1], d = +m[2];
+      if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) return isoOf(year, mo, d);
+    }
+  }
+  return null;
+}
+function sheetYear(rows, fallback){
+  for (var i = 0; i < Math.min(3, rows.length); i++){
+    var row = rows[i] || [];
+    for (var j = 0; j < row.length; j++){
+      if (typeof row[j] === "string"){
+        var m = row[j].match(/(20\d{2})\s*年度/);
+        if (m) return +m[1];
+      }
+    }
+  }
+  return fallback;
+}
+function facOutName(){
+  var d = (facState && facState.srcDate) || $("date-fac").value || todayISO();
+  return "工廠排程-" + d + "整理.xlsx";
+}
+function renderFactory(){
+  if (!facState) return;
+  var from = $("date-fac").value || todayISO();
+  var weekEnd = addDaysISO(from, 7);
+  /* allRows 是未篩選的原始列 [日期,料號,備註,數量,客戶別,訂單別,印刷別,來源]，
+     在這裡依目前料號依據篩選，換料號清單後不用重傳排程檔 */
+  var rows = facState.allRows.filter(function(r){ return r[0] >= from && MAPPING[r[1]]; })
+    .map(function(r){
+      return [r[0], r[1], MAPPING[r[1]][0] || "", r[2] || MAPPING[r[1]][1] || "",
+              r[3], r[4], r[5], r[6], r[7]];
+    })
+    .sort(function(a,b){ return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0); });
+  var codes = {}, qtyTotal = 0, next7 = 0;
+  rows.forEach(function(r){
+    codes[r[1]] = true; qtyTotal += r[4];
+    if (r[0] < weekEnd) next7++;
+  });
+  $("cards-fac").innerHTML =
+    card("排程列", fmt(rows.length) + " 列", "掃描工作表：" + facState.scanned.join("、")) +
+    card("料號數", fmt(Object.keys(codes).length) + " 個") +
+    card("數量合計", fmt(qtyTotal)) +
+    card("日期範圍", rows.length ? rows[0][0] : "—", rows.length ? "到 " + rows[rows.length-1][0] : "此日期起沒有排程") +
+    card("未來 7 天", fmt(next7) + " 列", from + " 起 7 天內");
+  $("extra-fac").innerHTML = "";
+  $("summary-fac").classList.add("show");
+  $("actions-fac").classList.add("show");
+  $("preview-fac").classList.add("show");
+  $("download-fac").disabled = !rows.length;
+  $("outname-fac").textContent = "下載檔名：" + facOutName();
+  facState.currentRows = rows;
+  renderTable("table-fac", FAC_HEADERS, rows, [4], function(r){ return r[0] < weekEnd ? "soon" : ""; });
+}
+$("date-fac").addEventListener("change", renderFactory);
+
+function processFactory(file){
+  $("name-fac").innerHTML = "檔案：<b>" + esc(file.name) + "</b>";
+  showMsg("msg-fac", "處理中…", "ok");
+  return readWorkbook(file).then(function(wb){
+    var srcDate = null;
+    var m = file.name.match(/(20\d{2})[-_].*?(\d{1,2})-(\d{1,2})/);
+    if (m) srcDate = isoOf(+m[1], +m[2], +m[3]);
+    var fromDate = srcDate || todayISO();
+    var fallbackYear = +fromDate.slice(0,4);
+
+    var allRows = [], scanned = [];
+    wb.SheetNames.forEach(function(sheetName){
+      var rows = sheetRows(wb, sheetName);
+      var headerIdx = -1;
+      for (var i = 0; i < Math.min(6, rows.length); i++){
+        var heads = (rows[i] || []).map(normHead);
+        if (heads.indexOf("包裝日期") >= 0 && heads.indexOf("料號") >= 0){ headerIdx = i; break; }
+      }
+      if (headerIdx < 0) return;
+      var heads2 = (rows[headerIdx] || []).map(normHead);
+      var col = {}, ok = true;
+      ["包裝日期","訂單別","客戶別","印刷別","備註","料號"].forEach(function(name){
+        var i2 = heads2.indexOf(name);
+        if (i2 < 0) ok = false; else col[name] = i2;
+      });
+      if (!ok) return;
+      scanned.push(sheetName);
+      var year = sheetYear(rows, fallbackYear);
+      var prevMonth = null;
+      rows.slice(headerIdx + 1).forEach(function(row){
+        function get(name){ return row[col[name]]; }
+        var rawDate = get("包裝日期");
+        var probe = parseMD(rawDate, year);
+        if (probe){
+          var month = +probe.slice(5,7);
+          if (prevMonth !== null && month < prevMonth){
+            year += 1;
+            probe = parseMD(rawDate, year);
+            month = +probe.slice(5,7);
+          }
+          prevMonth = month;
+        }
+        var code = normCode(get("料號"));
+        if (!code) return;
+        if (!probe) return;
+        var qty = null;
+        for (var i3 = col["印刷別"] + 1; i3 < col["備註"]; i3++){
+          if (heads2[i3] && toNum(row[i3]) !== null){ qty = toNum(row[i3]); break; }
+        }
+        if (qty === null) return;
+        var remark = get("備註");
+        allRows.push([probe, code,
+          String(remark == null ? "" : remark).trim(), qty,
+          String(get("客戶別") == null ? "" : get("客戶別")).trim(),
+          String(get("訂單別") == null ? "" : get("訂單別")).trim(),
+          String(get("印刷別") == null ? "" : get("印刷別")).trim(),
+          sheetName]);
+      });
+    });
+    if (!scanned.length) throw new Error("找不到包裝出貨預定表工作表（需要同時有「包裝日期」與「料號」表頭）。");
+
+    facState = {allRows:allRows, scanned:scanned, srcDate:srcDate, currentRows:[]};
+    $("date-fac").value = fromDate;
+    renderFactory();
+    showMsg("msg-fac",
+      "整理完成：掃描 " + scanned.length + " 張工作表（" + scanned.join("、") + "），" +
+      "依目前料號依據（" + Object.keys(MAPPING).length + " 個料號，" + mappingSource + "）只保留 " + fromDate + " 起的排程。改起始日或換料號清單可即時重新篩選，不用重傳檔案。", "ok");
+  }).catch(function(err){
+    facState = null;
+    $("download-fac").disabled = true;
+    showMsg("msg-fac", "處理失敗：" + (err && err.message ? err.message : err), "error");
+  });
+}
+setupDrop("drop-fac", "file-fac", processFactory);
+$("download-fac").addEventListener("click", function(){
+  if (!facState || !facState.currentRows.length) return;
+  downloadWorkbook(FAC_HEADERS, facState.currentRows, [12,11,16,52,9,18,11,10,10], [4], -1, facOutName());
+});
+
+/* ---------- 料號依據：檢視、上傳、下載、還原 ---------- */
+function renderMapping(keyword){
+  var count = Object.keys(MAPPING).length;
+  $("mapping-count-desc").textContent = count;
+  $("mapping-summary").textContent = "料號對照表（" + count + " 個料號，工廠排程只挑這些）";
+  $("map-status").innerHTML = "目前使用：" + count + ' 個料號 <span class="src">（來源：' + esc(mappingSource) + "）</span>";
+  $("restore-map").disabled = (MAPPING === DEFAULT_MAPPING);
+  var kw = (keyword || "").trim().toLowerCase();
+  var rows = Object.keys(MAPPING).sort().filter(function(code){
+    if (!kw) return true;
+    return (code + " " + MAPPING[code][0] + " " + MAPPING[code][1]).toLowerCase().indexOf(kw) >= 0;
+  }).map(function(code){ return [code, MAPPING[code][0], MAPPING[code][1]]; });
+  renderTable("table-mapping", ["料號","型號","品名"], rows, [], null);
+}
+function applyMapping(newMapping, source, note){
+  MAPPING = newMapping;
+  mappingSource = source;
+  renderMapping($("mapping-search").value);
+  if (facState) renderFactory();
+  refreshInvNote();
+  showMsg("msg-map", note, "ok");
+}
+/* 簡易 CSV 解析：支援引號、逗號/分號/Tab 分隔 */
+function parseCsvText(text){
+  text = text.replace(/^\uFEFF/, "");
+  var firstLine = text.split(/\r?\n/)[0] || "";
+  var delim = firstLine.indexOf("\t") >= 0 ? "\t" : (firstLine.indexOf(";") >= 0 && firstLine.indexOf(",") < 0 ? ";" : ",");
+  var rows = [], row = [], field = "", inQuotes = false;
+  for (var i = 0; i < text.length; i++){
+    var c = text[i];
+    if (inQuotes){
+      if (c === '"'){
+        if (text[i+1] === '"'){ field += '"'; i++; }
+        else inQuotes = false;
+      } else field += c;
+    } else if (c === '"' && field === ""){
+      inQuotes = true;
+    } else if (c === delim){
+      row.push(field); field = "";
+    } else if (c === "\n" || c === "\r"){
+      if (c === "\r" && text[i+1] === "\n") i++;
+      row.push(field); field = "";
+      rows.push(row); row = [];
+    } else field += c;
+  }
+  if (field !== "" || row.length){ row.push(field); rows.push(row); }
+  return rows;
+}
+/* rows: 二維陣列。回傳 {mapping, skipped, duplicates}；沒有可用料號時丟出錯誤 */
+function parseMappingRows(rows){
+  var clean = rows.filter(function(r){
+    return r && r.some(function(v){ return v != null && String(v).trim() !== ""; });
+  });
+  if (!clean.length) throw new Error("檔案裡沒有任何內容。");
+  function headKey(v){ return v == null ? "" : String(v).replace(/\s+/g,"").toLowerCase(); }
+  var first = clean[0].map(headKey);
+  var codeIdx = -1, modelIdx = -1, nameIdx = -1;
+  first.forEach(function(h, i){
+    if (["料號","編號","料號編號","code","item","partno","partnumber"].indexOf(h) >= 0) codeIdx = i;
+    else if (["型號","型式","model"].indexOf(h) >= 0) modelIdx = i;
+    else if (["品名","名稱","品名規格","name","description"].indexOf(h) >= 0) nameIdx = i;
+  });
+  var start = 0;
+  if (codeIdx >= 0){
+    start = 1;
+    if (modelIdx < 0 && clean[0].length > codeIdx + 1) modelIdx = codeIdx + 1;
+    if (nameIdx < 0 && clean[0].length > codeIdx + 2) nameIdx = codeIdx + 2;
+  } else {
+    codeIdx = 0; modelIdx = 1; nameIdx = 2;
+  }
+  var mapping = {}, skipped = 0, duplicates = 0;
+  clean.slice(start).forEach(function(r){
+    var code = normCode(r[codeIdx]);
+    if (!code || /\s/.test(code) || code === "料號" || code === "編號"){ skipped++; return; }
+    if (mapping[code]) duplicates++;
+    mapping[code] = [
+      modelIdx >= 0 && r[modelIdx] != null ? String(r[modelIdx]).trim() : "",
+      nameIdx >= 0 && r[nameIdx] != null ? String(r[nameIdx]).trim() : ""
+    ];
+  });
+  if (!Object.keys(mapping).length)
+    throw new Error("找不到可用的料號。CSV/Excel 第一欄要是料號（或有「料號」表頭），TXT 要一行一個料號。");
+  return {mapping:mapping, skipped:skipped, duplicates:duplicates};
+}
+function processMappingFile(file){
+  var ext = (file.name.match(/\.([^.]+)$/) || [])[1];
+  ext = ext ? ext.toLowerCase() : "";
+  showMsg("msg-map", "讀取「" + file.name + "」中…", "ok");
+  var promise;
+  if (ext === "xlsx" || ext === "xls"){
+    promise = readWorkbook(file).then(function(wb){
+      return parseMappingRows(sheetRows(wb, wb.SheetNames[0]));
+    });
+  } else if (ext === "csv"){
+    promise = file.text().then(function(text){ return parseMappingRows(parseCsvText(text)); });
+  } else if (ext === "txt"){
+    promise = file.text().then(function(text){
+      var rows = text.replace(/^\uFEFF/, "").split(/\r?\n/).map(function(line){
+        var t = line.trim();
+        return t ? [t.split(/[\s,;\t]+/)[0]] : [];
+      });
+      return parseMappingRows(rows);
+    });
+  } else {
+    showMsg("msg-map", "不支援的檔案格式「" + file.name + "」，請用 .csv、.xlsx、.xls 或 .txt。原本的料號依據沒有更動。", "error");
+    return;
+  }
+  promise.then(function(result){
+    var count = Object.keys(result.mapping).length;
+    var note = "已改用「" + file.name + "」的 " + count + " 個料號作為篩選依據。";
+    if (result.duplicates) note += "其中 " + result.duplicates + " 列料號重複，以最後一列為準。";
+    if (result.skipped) note += "略過 " + result.skipped + " 列沒有料號的內容。";
+    applyMapping(result.mapping, "使用者上傳：" + file.name, note);
+  }).catch(function(err){
+    showMsg("msg-map", "讀取失敗：" + (err && err.message ? err.message : err) + " 原本的料號依據沒有更動。", "error");
+  });
+}
+setupDrop("drop-map", "file-map", processMappingFile);
+$("download-map").addEventListener("click", function(){
+  function csvField(v){
+    v = String(v == null ? "" : v);
+    return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+  }
+  var lines = ["料號,型號,品名"].concat(Object.keys(MAPPING).sort().map(function(code){
+    return [code, MAPPING[code][0], MAPPING[code][1]].map(csvField).join(",");
+  }));
+  var blob = new Blob(["\uFEFF" + lines.join("\r\n")], {type:"text/csv;charset=utf-8"});
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "料號對照表.csv";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
+});
+$("restore-map").addEventListener("click", function(){
+  applyMapping(DEFAULT_MAPPING, "內嵌預設",
+    "已還原內嵌預設的 " + Object.keys(DEFAULT_MAPPING).length + " 個料號。");
+});
+renderMapping("");
+$("mapping-search").addEventListener("input", function(){ renderMapping(this.value); });
+</script>
+</body>
+</html>

@@ -33,3 +33,10 @@ python3 ship_notice.py --model FTN50-12IFR --qty 1 \
 即時預覽（版面照正確版 PDF：信頭、標題「授權書」、內文粗體、產地靠右、~特此證明~ 在中右、TOPLITE 與日期在右下），
 寄客戶用「下載 PDF」產出 PDF 檔。公司章不放在網頁上，列印後蓋章。
 網頁版：https://girohetana.github.io/work-tools/damn_job.html
+
+## 網頁版工具（GitHub Pages）
+
+- 工作小工具（庫存表整理＋工廠排程整理，瀏覽器本機處理不上傳）：https://girohetana.github.io/work-tools/work_tools.html
+- 出貨通知產生器（填表即時預覽、一鍵複製，不寄信）：https://girohetana.github.io/work-tools/ship_notice.html
+- 出廠測試報告／授權書：https://girohetana.github.io/work-tools/damn_job.html
+- 爛透的ERP地址系統：https://girohetana.github.io/work-tools/address_lookup.html
