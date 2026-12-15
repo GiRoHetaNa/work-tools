@@ -28,5 +28,6 @@ python3 ship_notice.py --model FTN50-12IFR --qty 1 \
 可列印／存 PDF，也可下載 Excel（.xlsx，版面照原範本，數值用目前預覽的）。
 
 產地證明：頁面上方切換「產地證明」，填型號、業主、案號、案名、客戶、產地、日期，
-即時預覽，可列印／存 PDF 或下載 Word（.docx）。公司章不放在網頁上，列印後蓋章。
+即時預覽（信頭灰色、logo 左公司名右同行，標題「授權書」，型號靠左、產地靠右），
+寄客戶用「下載 PDF」產出 PDF 檔。公司章不放在網頁上，列印後蓋章。
 網頁版：https://girohetana.github.io/work-tools/damn_job.html
