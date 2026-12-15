@@ -11,7 +11,8 @@
 - `damn_job.html` — 文件產生器（單一 HTML，離線可用）：出廠測試報告／授權書切換
 - `address_lookup.py` — ERP 地址碼模糊查詢（關鍵字比對說明／地址／收貨人，輸出 JSON）
 - `address_lookup.html` — 爛透的ERP地址系統（31002／31017 地址碼模糊查詢，可分客戶代碼篩選；資料 AES-GCM 加密內嵌，輸入密碼解密查詢）
-- `quotation.html` — 報價單產生器（密碼鎖定，內容加密內嵌；照公司報價單格式，客戶資料不預填；項目備註可填，有效期間依工作天數自動計算，可列印／存 PDF）
+- `quotation.html` — 報價單產生器（密碼鎖定，內容加密內嵌；照公司報價單格式，表頭置中、Google 開源字體，客戶資料不預填；項目備註可填，有效期間依工作天數自動計算；公司圓章可勾選、可拖移，手機適配，可列印／存 PDF）
+- `stamp-drag.html` — 拖移蓋章（密碼鎖定，內容加密內嵌；上傳文件圖片後拖移公司圓章到要蓋的位置，可調大小／旋轉／濃淡，手機適配，可下載 PNG 或列印／存 PDF）
 - `capacity_test.html` — 電池容量測試報告產生器（只能選 1／2／8 小時：1 小時放電 -65A、2 小時放電 -36.2A、8 小時充電 +10.0A 至 8:30；每 16 顆一組：電壓記錄表＋統計表＋曲線圖，數值邏輯照各原 Excel 隨機公式，可列印／存 PDF、下載 Excel；也可上傳原始數據 xlsx／xls／csv／txt 自動排版成報告）
 
 ## ship_notice.py 用法
@@ -44,3 +45,4 @@ python3 ship_notice.py --model FTN50-12IFR --qty 1 \
 - 爛透的ERP地址系統：https://girohetana.github.io/work-tools/address_lookup.html
 - 電池容量測試報告產生器：https://girohetana.github.io/work-tools/capacity_test.html
 - 報價單產生器：https://girohetana.github.io/work-tools/quotation.html
+- 拖移蓋章：https://girohetana.github.io/work-tools/stamp-drag.html
