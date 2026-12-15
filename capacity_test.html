@@ -6,7 +6,7 @@
 <title>電池容量測試報告產生器</title>
 <!-- capacity_test v2026-12-15 curve-duration-fix: 1h=13pts 2h=25pts 8h=52pts -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@600;700;900&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
 *{box-sizing:border-box}
@@ -36,13 +36,14 @@ button:hover{filter:brightness(1.12)}
 #pages{padding:22px 0 40px}
 .page{width:210mm;min-height:296mm;margin:0 auto 22px;background:#fff;padding:14mm 13mm 12mm;box-shadow:0 3px 16px rgba(18,38,58,.18);position:relative}
 .doc-head{border-bottom:1px dashed #8a97a3;padding-bottom:5px}
-.doc-head .head-row{display:flex;align-items:flex-end;gap:14px}
-.doc-head img.logo{width:47mm;height:auto;display:block;margin-bottom:1px}
-.doc-head .company{flex:1;text-align:right}
-.doc-head .company .cn{font-family:"DFKai-SB","BiauKai","標楷體",serif;font-size:23px;font-weight:700;letter-spacing:.1em;color:#2b2b2b;white-space:nowrap;line-height:1.15}
+/* 表頭照報價單定版參數：headOffset 0、logoW 60mm、headGap 1mm、companyCn 18px、companyEn 13.5px、addrSize 12.5px、addrMt -10px，置中 */
+.doc-head .head-row{display:flex;align-items:center;justify-content:center;gap:1mm}
+.doc-head img.logo{width:60mm;height:auto;display:block;margin-bottom:1px}
+.doc-head .company{text-align:left}
+.doc-head .company .cn{font-family:"Noto Serif TC","DFKai-SB","BiauKai","標楷體",serif;font-size:18px;font-weight:700;letter-spacing:.1em;color:#2b2b2b;white-space:nowrap;line-height:1.15}
 .doc-head .company .en{font-size:13.5px;letter-spacing:.14em;color:#555;margin-top:3px;white-space:nowrap}
-.doc-head .addr-row{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin-top:6px}
-.doc-head .addr{font-size:13.5px;color:#333;letter-spacing:.03em;white-space:nowrap}
+.doc-head .addr-row{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin-top:-10px}
+.doc-head .addr{font-size:12.5px;color:#333;letter-spacing:.03em;white-space:nowrap}
 .doc-head .addr u{text-underline-offset:3px}
 .doc-head .form-no{font-size:10.5px;color:#8a97a3;letter-spacing:.1em;text-align:right;white-space:nowrap;padding-bottom:1px}
 .doc-title{text-align:center;font-size:27px;font-weight:700;letter-spacing:.22em;text-indent:.22em;color:#6e7a85;margin:20px 0 14px}
@@ -72,11 +73,29 @@ table.data tr.final td{background:#fff3e0;font-weight:700}
   body{background:#fff}
   .toolbar{display:none}
   #pages{padding:0}
+  .page-scale{width:auto!important;height:auto!important;margin:0}
+  .page{transform:none!important}
   .page{width:auto;min-height:auto;margin:0;box-shadow:none;padding:10mm 9mm;page-break-after:always}
   .page:last-child{page-break-after:auto}
   @page{size:A4 portrait;margin:0}
 }
-@media(max-width:820px){.page{width:100%;min-height:auto;padding:16px 10px}.btns{margin-left:0}}
+html{-webkit-text-size-adjust:100%}
+.page-scale{margin:0 auto 22px}
+.page-scale .page{margin:0}
+@media(max-width:820px){
+  .toolbar{position:static;padding:12px max(12px,env(safe-area-inset-left)) 14px max(12px,env(safe-area-inset-right))}
+  .toolbar h1{font-size:18px}
+  .fields{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end}
+  .fields label{font-size:13px;gap:4px;min-width:0}
+  .fields input,.fields select,.fields input.narrow,.fields label.duration-field select{width:100%;min-height:44px;padding:10px;font-size:16px}
+  .fields label.duration-field select{font-size:18px}
+  .upload-label{grid-column:1/-1;min-height:48px;align-items:center}
+  .btns{grid-column:1/-1;margin-left:0;display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}
+  .btns button{min-height:48px;font-size:15px}
+  .btns .btn-main{grid-column:1/-1;order:-1}
+  .hint{font-size:12.5px;line-height:1.6}
+  #pages{padding:14px 0 28px;overflow:hidden}
+}
 </style>
 </head>
 <body>
@@ -431,6 +450,25 @@ $("upload").addEventListener("change",e=>{handleUpload(e.target.files[0]);e.targ
   if(ev==="drop")handleUpload(e.dataTransfer.files[0]);
 }));
 
+function fitPages(){
+  const avail=document.documentElement.clientWidth-16;
+  document.querySelectorAll("#pages .page").forEach(page=>{
+    let wrap=page.parentElement;
+    if(!wrap.classList.contains("page-scale")){
+      wrap=document.createElement("div");wrap.className="page-scale";
+      page.parentNode.insertBefore(wrap,page);wrap.appendChild(page);
+    }
+    page.style.transform="";
+    const w=page.offsetWidth,h=page.offsetHeight;
+    const sc=Math.min(1,avail/w);
+    page.style.transformOrigin="top left";
+    page.style.transform=sc<1?"scale("+sc+")":"";
+    wrap.style.width=(w*sc)+"px";
+    wrap.style.height=(h*sc)+"px";
+  });
+}
+window.addEventListener("resize",fitPages);
+window.addEventListener("orientationchange",()=>setTimeout(fitPages,60));
 function render(){
   if(!uploaded && PRESETS[$("duration").value] && PRESETS[$("duration").value]!==preset) applyPreset();
   ensureQty();
@@ -445,6 +483,7 @@ function render(){
     html+='<section class="page">'+chartPage(g,start,++n,total)+"</section>";
   });
   $("pages").innerHTML=html;
+  fitPages();
 }
 ["process","model","qty","date","batch","capacity","current","rate","vset","tset","memory"]
   .forEach(id=>$(id).addEventListener("input",render));
