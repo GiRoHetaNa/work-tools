@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ERP 地址碼模糊查詢</title>
+<style>
+  body { font-family: -apple-system, "PingFang TC", "Microsoft JhengHei", sans-serif;
+         margin: 0; padding: 16px; background: #f5f5f7; color: #1d1d1f; }
+  h1 { font-size: 20px; margin: 0 0 12px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  #q { flex: 1 1 220px; font-size: 17px; padding: 10px 12px; border: 1px solid #c7c7cc;
+       border-radius: 10px; }
+  .btn { font-size: 15px; padding: 10px 14px; border: 1px solid #c7c7cc; border-radius: 10px;
+         background: #fff; cursor: pointer; }
+  #drop { border: 2px dashed #c7c7cc; border-radius: 12px; padding: 28px 16px; text-align: center;
+          color: #6e6e73; background: #fff; }
+  #drop.over { border-color: #0071e3; color: #0071e3; }
+  #status { color: #6e6e73; font-size: 14px; margin: 8px 0; }
+  table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 12px;
+          overflow: hidden; font-size: 15px; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid #e5e5ea;
+           vertical-align: top; word-break: break-all; }
+  th { background: #fbfbfd; color: #6e6e73; font-weight: 600; white-space: nowrap; }
+  td.code { font-weight: 700; white-space: nowrap; }
+  mark { background: #ffe58a; padding: 0; }
+  .hint { color: #6e6e73; font-size: 13px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<h1>ERP 地址碼模糊查詢</h1>
+<div class="bar">
+  <input id="q" type="search" placeholder="輸入關鍵字：路名、說明、收貨人、地址碼（多個以空白分隔）" disabled>
+  <button class="btn" id="pick">上傳地址碼表</button>
+  <input type="file" id="file" accept=".xlsx,.csv" hidden>
+</div>
+<div id="drop">把 ERP地址碼-整理版.xlsx 拖到這裡，或按「上傳地址碼表」<br>
+  <small>檔案只在你的瀏覽器本機解析，不會上傳到任何伺服器</small></div>
+<div id="status"></div>
+<table id="tbl" hidden>
+  <thead><tr><th>地址碼</th><th>說明</th><th>地址</th><th>收貨人</th><th>電話</th></tr></thead>
+  <tbody id="tbody"></tbody>
+</table>
+<p class="hint">多個關鍵字全部符合才顯示；純數字會精確比對地址碼並排最前面。最多顯示 100 筆。</p>
+
+<script>
+"use strict";
+let DATA = [];
+
+const $ = id => document.getElementById(id);
+const norm = s => String(s ?? "")
+  .replace(/[！-～]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+  .replace(/[\s　]+/g, "").toLowerCase();
+const esc = s => String(s ?? "").replace(/[&<>"]/g,
+  c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+/* ---------- xlsx 解析（本機，免函式庫） ---------- */
+async function unzip(buf) {
+  const dv = new DataView(buf), u8 = new Uint8Array(buf);
+  let eocd = -1;
+  for (let i = buf.byteLength - 22; i >= 0; i--)
+    if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error("不是有效的 xlsx 檔");
+  const count = dv.getUint16(eocd + 10, true);
+  let off = dv.getUint32(eocd + 16, true);
+  const files = {};
+  for (let n = 0; n < count; n++) {
+    if (dv.getUint32(off, true) !== 0x02014b50) break;
+    const method = dv.getUint16(off + 10, true);
+    const size = dv.getUint32(off + 20, true);
+    const nameLen = dv.getUint16(off + 28, true);
+    const extraLen = dv.getUint16(off + 30, true);
+    const commentLen = dv.getUint16(off + 32, true);
+    const localOff = dv.getUint32(off + 42, true);
+    const name = new TextDecoder().decode(u8.subarray(off + 46, off + 46 + nameLen));
+    const lNameLen = dv.getUint16(localOff + 26, true);
+    const lExtraLen = dv.getUint16(localOff + 28, true);
+    const start = localOff + 30 + lNameLen + lExtraLen;
+    const comp = u8.subarray(start, start + size);
+    if (method === 0) files[name] = comp;
+    else if (method === 8) {
+      const stream = new Blob([comp]).stream()
+        .pipeThrough(new DecompressionStream("deflate-raw"));
+      files[name] = new Uint8Array(await new Response(stream).arrayBuffer());
+    }
+    off += 46 + nameLen + extraLen + commentLen;
+  }
+  return files;
+}
+
+function parseSheet(xmlText, shared) {
+  const doc = new DOMParser().parseFromString(xmlText, "text/xml");
+  const rows = [];
+  for (const rowEl of doc.getElementsByTagName("row")) {
+    const row = [];
+    for (const c of rowEl.getElementsByTagName("c")) {
+      const ref = c.getAttribute("r") || "";
+      const col = ref.replace(/[0-9]/g, "").split("")
+        .reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+      const t = c.getAttribute("t");
+      const v = c.getElementsByTagName("v")[0];
+      const is = c.getElementsByTagName("is")[0];
+      let val = "";
+      if (t === "s" && v) val = shared[Number(v.textContent)] ?? "";
+      else if (t === "inlineStr" && is)
+        val = [...is.getElementsByTagName("t")].map(x => x.textContent).join("");
+      else if (v) val = v.textContent;
+      if (col >= 0) row[col] = val;
+    }
+    rows.push(row);
+  }
+  return rows;
+}
+
+async function parseXlsx(buf) {
+  const files = await unzip(buf);
+  const dec = new TextDecoder();
+  let shared = [];
+  if (files["xl/sharedStrings.xml"]) {
+    const doc = new DOMParser().parseFromString(
+      dec.decode(files["xl/sharedStrings.xml"]), "text/xml");
+    shared = [...doc.getElementsByTagName("si")].map(si =>
+      [...si.getElementsByTagName("t")].map(t => t.textContent).join(""));
+  }
+  const sheetName = Object.keys(files)
+    .filter(n => /^xl\/worksheets\/sheet\d+\.xml$/.test(n)).sort()[0];
+  if (!sheetName) throw new Error("xlsx 裡找不到工作表");
+  return parseSheet(dec.decode(files[sheetName]), shared);
+}
+
+function parseCsv(text) {
+  return text.replace(/^\uFEFF/, "").split(/\r?\n/)
+    .filter(l => l.trim()).map(l => {
+      const out = []; let cur = "", q = false;
+      for (let i = 0; i < l.length; i++) {
+        const ch = l[i];
+        if (q && ch === '"' && l[i + 1] === '"') { cur += '"'; i++; }
+        else if (ch === '"') q = !q;
+        else if (ch === "," && !q) { out.push(cur); cur = ""; }
+        else cur += ch;
+      }
+      out.push(cur); return out;
+    });
+}
+
+function rowsToData(rows) {
+  return rows.slice(1).filter(r => r && r[0] !== undefined && String(r[0]).trim() !== "")
+    .map(r => ({
+      code: String(r[0]).trim().replace(/\.0$/, ""),
+      desc: String(r[1] ?? "").trim(),
+      addr: String(r[2] ?? "").trim(),
+      person: String(r[3] ?? "").trim(),
+      phone: String(r[4] ?? "").trim(),
+    }));
+}
+
+async function loadFile(file) {
+  try {
+    const rows = /\.csv$/i.test(file.name)
+      ? parseCsv(await file.text())
+      : await parseXlsx(await file.arrayBuffer());
+    DATA = rowsToData(rows);
+    if (!DATA.length) throw new Error("讀不到資料列");
+    $("drop").hidden = true;
+    $("q").disabled = false;
+    $("status").textContent = `已載入 ${file.name}，共 ${DATA.length} 筆。輸入關鍵字開始查詢。`;
+    $("q").focus();
+    search();
+  } catch (e) {
+    $("status").textContent = "讀檔失敗：" + e.message;
+  }
+}
+
+/* ---------- 模糊查詢 ---------- */
+function highlight(text, keywords) {
+  let out = esc(text);
+  for (const k of keywords) {
+    if (!k) continue;
+    const i = norm(out).indexOf(k);
+    if (i >= 0) { /* 以正規化位置近似標記原文同長片段 */
+      const raw = out;
+      const idx = raw.toLowerCase().indexOf(k);
+      if (idx >= 0)
+        out = raw.slice(0, idx) + "<mark>" + raw.slice(idx, idx + k.length) +
+              "</mark>" + raw.slice(idx + k.length);
+    }
+  }
+  return out;
+}
+
+function search() {
+  const keywords = $("q").value.split(/\s+/).map(norm).filter(Boolean);
+  const tbody = $("tbody");
+  if (!keywords.length) {
+    $("tbl").hidden = true;
+    if (DATA.length)
+      $("status").textContent = `共 ${DATA.length} 筆，輸入關鍵字開始查詢。`;
+    return;
+  }
+  const hits = [];
+  for (const d of DATA) {
+    const hay = norm(d.desc) + norm(d.addr) + norm(d.person);
+    const exact = keywords.some(k => k === d.code);
+    if (!exact && !keywords.every(k => hay.includes(k))) continue;
+    let score = exact ? 100 : 0;
+    for (const k of keywords) {
+      if (norm(d.desc).includes(k)) score += 10;
+      if (norm(d.person).includes(k)) score += 5;
+      if (norm(d.addr).includes(k)) score += 3;
+    }
+    hits.push([score, d]);
+  }
+  hits.sort((a, b) => b[0] - a[0] || (Number(a[1].code) || 0) - (Number(b[1].code) || 0));
+  $("status").textContent = `找到 ${hits.length} 筆` +
+    (hits.length > 100 ? "，顯示前 100 筆" : "");
+  tbody.innerHTML = hits.slice(0, 100).map(([, d]) =>
+    `<tr><td class="code">${esc(d.code)}</td><td>${highlight(d.desc, keywords)}</td>` +
+    `<td>${highlight(d.addr, keywords)}</td><td>${highlight(d.person, keywords)}</td>` +
+    `<td>${esc(d.phone)}</td></tr>`).join("");
+  $("tbl").hidden = !hits.length;
+}
+
+$("pick").onclick = () => $("file").click();
+$("file").onchange = e => e.target.files[0] && loadFile(e.target.files[0]);
+$("q").addEventListener("input", search);
+const drop = $("drop");
+for (const ev of ["dragover", "dragenter"])
+  document.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); });
+for (const ev of ["dragleave", "drop"])
+  document.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); });
+document.addEventListener("drop", e => {
+  const f = e.dataTransfer.files[0];
+  if (f) loadFile(f);
+});
+</script>
+</body>
+</html>
